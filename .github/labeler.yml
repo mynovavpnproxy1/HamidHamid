@@ -1,0 +1,17 @@
+# Automatically label pull requests based on changed files.
+
+splash-screen:
+  - changed-files:
+      - any-glob-to-any-file: 'app/lib/screens/splash_screen.dart'
+
+ui:
+  - changed-files:
+      - any-glob-to-any-file: 'app/lib/screens/**'
+
+tests:
+  - changed-files:
+      - any-glob-to-any-file: 'app/test/**'
+
+ci:
+  - changed-files:
+      - any-glob-to-any-file: '.github/workflows/**'
