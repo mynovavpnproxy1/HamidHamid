@@ -16,7 +16,10 @@
     details.accordion>summary::-webkit-details-marker{display:none}
     details.accordion>summary::after{content:'＋';color:var(--accent);font-size:22px;line-height:1}
     details.accordion[open]>summary::after{content:'−'}
-    .accordion-content{padding:0 20px 20px;border-top:1px solid #26384d}
+    .accordion-content{padding:0 20px 20px;border-top:1px solid #26384d;max-height:55vh;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+    details.accordion>summary{position:sticky;top:0;z-index:2;background:var(--panel)}
+    .accordion-content:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+    @media(max-width:600px){.accordion-content{max-height:52vh;padding-inline:14px}details.accordion>summary{padding:16px 14px}}
     .accordion-hint{color:var(--muted);font-size:13px;margin:14px 0}
     details.accordion>summary:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
   </style>
