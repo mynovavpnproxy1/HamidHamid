@@ -11,27 +11,16 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  late final Animation<double> _fade;
-  late final Animation<double> _scale;
+class _SplashScreenState extends State<SplashScreen> {
   Timer? _timer;
+
+  static const Color _background = Color(0xFF080B20);
 
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1000),
-    );
-    _fade = CurvedAnimation(parent: _controller, curve: Curves.easeIn);
-    _scale = Tween<double>(begin: .86, end: 1).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOutBack),
-    );
-    _controller.forward();
 
-    // Keep the branded launch screen visible for 3.5 seconds.
+    // Keep the single branded launch screen visible for 3.5 seconds.
     _timer = Timer(const Duration(milliseconds: 3500), () {
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
@@ -43,86 +32,114 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   void dispose() {
     _timer?.cancel();
-    _controller.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        body: Container(
-          width: double.infinity,
-          decoration: const BoxDecoration(
-            color: Color(0xFF091321),
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Color(0xFF101A2B),
-                Color(0xFF091321),
-                Color(0xFF07101C),
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      backgroundColor: _background,
+      body: ColoredBox(
+        color: _background,
+        child: SafeArea(
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Image(
+                  image: AssetImage('assets/brand/nova_logo_dark.jpg'),
+                  width: 184,
+                  height: 184,
+                  fit: BoxFit.contain,
+                ),
+                SizedBox(height: 18),
+                _NeonBrandTitle(),
+                SizedBox(height: 13),
+                _NeonGroupTitle(),
+                SizedBox(height: 27),
+                _FixedNumber('300766', fontSize: 17),
+                SizedBox(height: 8),
+                _FixedNumber('4.6.6.0', fontSize: 15),
               ],
             ),
           ),
-          child: SafeArea(
-            child: Center(
-              child: FadeTransition(
-                opacity: _fade,
-                child: ScaleTransition(
-                  scale: _scale,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Image.asset(
-                        'assets/brand/nova_logo_dark.jpg',
-                        width: 206,
-                        height: 206,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, __, ___) => const Icon(
-                          Icons.shield_outlined,
-                          size: 164,
-                          color: Color(0xFF3B82F6),
-                        ),
-                      ),
-                      SizedBox(height: 30),
-                      Text(
-                        'NOVA VPN',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 34,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 4,
-                          color: Color(0xFFF2F5FA),
-                        ),
-                      ),
-                      SizedBox(height: 14),
-                      SizedBox(height: 18),
-                      Text(
-                        'اتصال هوشمند، سریع و امن',
-                        textAlign: TextAlign.center,
-                        textDirection: TextDirection.rtl,
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w500,
-                          color: Color(0xFFD4DCE8),
-                        ),
-                      ),
-                      SizedBox(height: 34),
-                      SizedBox(
-                        width: 92,
-                        child: LinearProgressIndicator(
-                          minHeight: 3,
-                          borderRadius: BorderRadius.all(Radius.circular(8)),
-                          backgroundColor: Color(0xFF1D2B49),
-                          valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF35A8FF)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
         ),
-      );
+      ),
+    );
+  }
+}
+
+class _NeonBrandTitle extends StatelessWidget {
+  const _NeonBrandTitle();
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      'NOVA VPN',
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        fontSize: 33,
+        fontWeight: FontWeight.w900,
+        letterSpacing: 3.2,
+        foreground: Paint()
+          ..shader = const LinearGradient(
+            colors: [Color(0xFFB7F4FF), Color(0xFF38C8FF), Color(0xFF087DFF)],
+          ).createShader(const Rect.fromLTWH(0, 0, 280, 54)),
+        shadows: const [
+          Shadow(color: Color(0xFF00BFFF), blurRadius: 5, offset: Offset(0, 1)),
+          Shadow(color: Color(0xFF087DFF), blurRadius: 17, offset: Offset(0, 3)),
+          Shadow(color: Color(0xFF031C56), blurRadius: 1, offset: Offset(0, 4)),
+        ],
+      ),
+    );
+  }
+}
+
+class _NeonGroupTitle extends StatelessWidget {
+  const _NeonGroupTitle();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Text(
+      'JEYRAN GROUP',
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        color: Color(0xFFF7FBFF),
+        fontSize: 19,
+        fontWeight: FontWeight.w800,
+        letterSpacing: 2.4,
+        shadows: [
+          Shadow(color: Color(0xFFFFFFFF), blurRadius: 4),
+          Shadow(color: Color(0xFFB7D9FF), blurRadius: 13),
+          Shadow(color: Color(0xFF4B8DFF), blurRadius: 20),
+        ],
+      ),
+    );
+  }
+}
+
+class _FixedNumber extends StatelessWidget {
+  const _FixedNumber(this.value, {required this.fontSize});
+
+  final String value;
+  final double fontSize;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      value,
+      textAlign: TextAlign.center,
+      style: TextStyle(
+        color: const Color(0xFFFF343F),
+        fontSize: fontSize,
+        fontWeight: FontWeight.w800,
+        letterSpacing: 2.0,
+        shadows: const [
+          Shadow(color: Color(0xFFFF1728), blurRadius: 5),
+          Shadow(color: Color(0xFFFF1728), blurRadius: 14),
+        ],
+      ),
+    );
+  }
 }
