@@ -33,6 +33,14 @@
       <summary>کشورها و موقعیت‌ها</summary>
       <div class="accordion-content"><p class="accordion-hint">مدیریت کشورها و افزودن کانفیگ برای هر کشور.</p><button class="secondary" id="refreshCountries">به‌روزرسانی کشورها</button><div id="countries"></div></div>
     </details>
+    <details class="card accordion" id="voxCountriesSection">
+      <summary>کشورها و سرورهای دریافتی از Vox</summary>
+      <div class="accordion-content">
+        <p class="accordion-hint">این فهرست مستقیماً از سرویس Vox دریافت می‌شود. کانفیگ اختصاصی هر کاربر هنگام اتصال ساخته می‌شود؛ بنابراین این موارد مانند کانفیگ‌های دستی قابل حذف یا ویرایش نیستند.</p>
+        <button class="secondary" id="refreshVoxCountries">دریافت دوباره فهرست Vox</button>
+        <div id="voxCountries" class="meta">برای دریافت فهرست، دکمه را بزنید.</div>
+      </div>
+    </details>
     <details class="card accordion" id="serversSection">
       <summary>کانفیگ‌ها و سرورها</summary>
       <div class="accordion-content"><p class="accordion-hint">مشاهده، ویرایش، فعال‌سازی یا حذف کانفیگ‌ها.</p><button class="secondary" id="refresh">به‌روزرسانی فهرست</button><div id="servers"></div></div>
@@ -88,9 +96,9 @@ const tokenKey='nova_admin_token';let token=sessionStorage.getItem(tokenKey);
 const $=id=>document.getElementById(id);const api=async(path,options={})=>{const headers={...(options.body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:`Bearer ${token}`}:{})};const response=await fetch(path,{...options,headers:{...headers,...options.headers}});if(response.status===401){logout();throw Error('نشست پایان یافته؛ دوباره وارد شوید.')}if(!response.ok){let msg=`خطا (${response.status})`;try{msg=(await response.json()).detail||msg}catch{}throw Error(msg)}return response.status===204?null:response.json()};
 function showDashboard(on){$('login').classList.toggle('hidden',on);$('dashboard').classList.toggle('hidden',!on)}
 function logout(){token=null;sessionStorage.removeItem(tokenKey);showDashboard(false)}
-$('loginButton').onclick=async()=>{ $('loginError').textContent='';try{const result=await fetch('/api/v1/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:$('username').value,password:$('password').value})});if(!result.ok)throw Error('ورود ناموفق');token=(await result.json()).access_token;sessionStorage.setItem(tokenKey,token);$('password').value='';showDashboard(true);await loadServers();await loadCountries();await loadDevices();await loadAnnouncements()}catch(e){$('loginError').textContent=e.message}};
+$('loginButton').onclick=async()=>{ $('loginError').textContent='';try{const result=await fetch('/api/v1/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:$('username').value,password:$('password').value})});if(!result.ok)throw Error('ورود ناموفق');token=(await result.json()).access_token;sessionStorage.setItem(tokenKey,token);$('password').value='';showDashboard(true);await loadServers();await loadCountries();await loadVoxCountries();await loadDevices();await loadAnnouncements()}catch(e){$('loginError').textContent=e.message}};
 function clearForm(){ $('serverForm').reset();$('serverId').value='';$('formTitle').textContent='افزودن یا ویرایش کانفیگ';$('formMessage').textContent=''}
-$('clearForm').onclick=clearForm;$('logout').onclick=logout;$('refresh').onclick=loadServers;$('refreshDevices').onclick=loadDevices;$('refreshCountries').onclick=loadCountries;
+$('clearForm').onclick=clearForm;$('logout').onclick=logout;$('refresh').onclick=loadServers;$('refreshDevices').onclick=loadDevices;$('refreshCountries').onclick=loadCountries;$('refreshVoxCountries').onclick=loadVoxCountries;
 async function loadServers(){try{const result=await api('/api/v1/admin/servers');const root=$('servers');root.replaceChildren();if(!result.servers.length){root.textContent='هنوز هیچ سروری ثبت نشده است.';return}for(const server of result.servers){const box=document.createElement('article');box.className='server';const title=document.createElement('strong');title.textContent=`${server.name} · ${server.protocol}`;const details=document.createElement('div');details.className='meta';details.textContent=`${server.enabled?'فعال':'غیرفعال'} · ${server.location_verified?(server.country_name_fa||server.country_code):'موقعیت نامشخص'} · به‌روزرسانی: ${server.updated_at}`;const actions=document.createElement('div');actions.className='actions';const edit=document.createElement('button');edit.className='secondary';edit.textContent='ویرایش';edit.onclick=()=>editServer(server.id);const remove=document.createElement('button');remove.className='danger';remove.textContent='حذف';remove.onclick=()=>deleteServer(server.id);actions.append(edit,remove);box.append(title,details,actions);root.append(box)}}catch(e){$('servers').textContent=e.message}}
 async function loadCountries(){try{
   const result=await api('/api/v1/admin/servers');
@@ -139,6 +147,38 @@ async function loadCountries(){try{
     };section.append(addLocation);root.append(section);
   }
 }catch(e){$('countries').textContent=e.message}}
+async function loadVoxCountries(){
+  const root=$('voxCountries');root.textContent='در حال دریافت فهرست از Vox…';
+  try{
+    const result=await api('/api/v1/vox/locations?protocol=vless');
+    if(!Array.isArray(result.locations))throw Error('پاسخ فهرست Vox معتبر نیست.');
+    root.replaceChildren();
+    if(!result.locations.length){root.textContent='Vox در حال حاضر هیچ موقعیتی برنگردانده است.';return}
+    const countries=new Map();
+    for(const item of result.locations){
+      const code=(typeof item.country==='string'?item.country:'').toUpperCase();
+      const countryName=typeof item.country_name==='string'?item.country_name:(code||'کشور نامشخص');
+      const city=typeof item.city==='string'?item.city:'';
+      const label=typeof item.label==='string'?item.label:(typeof item.id==='string'?item.id:'موقعیت بدون شناسه');
+      const key=code||countryName;
+      if(!countries.has(key))countries.set(key,{name:countryName,code,items:[]});
+      countries.get(key).items.push({id:item.id,label,city});
+    }
+    for(const country of [...countries.values()].sort((a,b)=>a.name.localeCompare(b.name))){
+      const box=document.createElement('article');box.className='server';
+      const title=document.createElement('strong');
+      const flag=country.code.length===2?String.fromCodePoint(...[...country.code].map(c=>0x1F1E6+c.charCodeAt(0)-65)):'🌐';
+      title.textContent=flag+' '+country.name+' · '+country.items.length+' موقعیت';
+      box.append(title);
+      for(const item of country.items){
+        const line=document.createElement('div');line.className='meta';line.style.marginTop='8px';
+        line.textContent=(item.city?item.city+' · ':'')+item.label+' · '+(item.id||'شناسه نامشخص')+' · VLESS';
+        box.append(line);
+      }
+      root.append(box);
+    }
+  }catch(e){root.textContent='دریافت فهرست Vox ناموفق بود: '+e.message}
+}
 async function loadDevices(){try{const result=await api('/api/v1/admin/devices');const root=$('devices');root.replaceChildren();if(!result.devices.length){root.textContent='هنوز دستگاهی ثبت نشده است.';return}for(const device of result.devices){const box=document.createElement('article');box.className='server';const title=document.createElement('strong');title.textContent=device.enabled?'دستگاه تأییدشده':'دستگاه در انتظار تأیید';const details=document.createElement('div');details.className='meta';details.textContent='شناسه: '+device.device_id+' · ثبت: '+device.first_seen_at;const actions=document.createElement('div');actions.className='actions';const toggle=document.createElement('button');toggle.className=device.enabled?'danger':'secondary';toggle.textContent=device.enabled?'لغو دسترسی':'تأیید دستگاه';toggle.onclick=async()=>{try{await api('/api/v1/admin/devices/'+encodeURIComponent(device.device_id),{method:'PUT',body:JSON.stringify({enabled:!device.enabled})});await loadDevices()}catch(e){alert(e.message)}};actions.append(toggle);box.append(title,details,actions);root.append(box)}}catch(e){$('devices').textContent=e.message}}
 async function editServer(id){try{const s=await api(`/api/v1/admin/servers/${encodeURIComponent(id)}`);$('serverId').value=s.id;$('name').value=s.name;$('protocol').value=s.protocol;$('countryCode').value=s.country_code||'';$('countryFa').value=s.country_name_fa||'';$('countryEn').value=s.country_name_en||'';$('locationFa').value=s.location_name_fa||'';$('locationEn').value=s.location_name_en||'';$('locationVerified').checked=s.location_verified;$('enabled').checked=s.enabled;$('config').value=s.config;$('formTitle').textContent='ویرایش کانفیگ / سرور';$('formSection').open=true;$('formSection').scrollIntoView({behavior:'smooth',block:'start'})}catch(e){$('formMessage').textContent=e.message}}
 async function deleteServer(id){if(!confirm('این سرور حذف شود؟'))return;try{await api(`/api/v1/admin/servers/${encodeURIComponent(id)}`,{method:'DELETE'});await loadServers();await loadCountries()}catch(e){alert(e.message)}}
@@ -175,5 +215,5 @@ $('announcementForm').onsubmit=async event=>{
     clearAnnouncementForm();await loadAnnouncements();
   }catch(e){$('announcementStatus').textContent=e.message}
 };
-if(token){showDashboard(true);loadServers();loadCountries();loadDevices();loadAnnouncements()}else showDashboard(false);
+if(token){showDashboard(true);loadServers();loadCountries();loadVoxCountries();loadDevices();loadAnnouncements()}else showDashboard(false);
 </script></body></html>
