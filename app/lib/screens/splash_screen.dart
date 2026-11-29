@@ -49,6 +49,8 @@ class _SplashScreenState extends State<SplashScreen> {
               children: [
                 Image(
                   image: AssetImage('assets/brand/nova_logo_dark.jpg'),
+                  color: _background,
+                  colorBlendMode: BlendMode.lighten,
                   width: 184,
                   height: 184,
                   fit: BoxFit.contain,
