@@ -2,10 +2,15 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_v2ray_client/flutter_v2ray.dart';
+import 'package:flutter_wireguard_tunnel/flutter_wireguard_tunnel.dart';
 import 'package:http/http.dart' as http;
 
-/// رابط اپ با موتور VPN اندروید.
-/// وضعیت موتور از callback بومی خوانده می‌شود؛ این رویداد به‌تنهایی عبور ترافیک TUN را ثابت نمی‌کند.
+/// رابط اپ با دو موتور مستقل VPN:
+/// - Xray برای VLESS، VMess، Shadowsocks و Trojan
+/// - WireGuard برای پروفایل‌های استاندارد wg-quick
+///
+/// Android فقط یک VPN فعال را در هر لحظه می‌پذیرد؛ بنابراین هنگام تعویض
+/// پروتکل، موتور قبلی پیش از راه‌اندازی موتور بعدی متوقف می‌شود.
 class VpnService {
   VpnService._() : _engine = V2ray(onStatusChanged: _publishStatus);
 
@@ -16,6 +21,8 @@ class VpnService {
   static final StreamController<V2RayStatus> _statuses =
       StreamController<V2RayStatus>.broadcast();
 
+  static const WireGuardTunnel _wireGuard = WireGuardTunnel();
+  static bool _wireGuardActive = false;
   static bool _initialized = false;
   static Future<void>? _initializing;
   static V2RayStatus _latestStatus = V2RayStatus();
@@ -23,8 +30,7 @@ class VpnService {
   final V2ray _engine;
   bool _attemptInProgress = false;
 
-  
-  // برای آزمایش می‌توان موقتاً hours: 2 را به minutes: 2 تغییر داد.
+  // سقف مدت هر نشست، برای هر دو موتور یکسان است.
   static const Duration _sessionLimit = Duration(hours: 2);
 
   static Timer? _sessionTimer;
@@ -39,8 +45,6 @@ class VpnService {
   }
 
   static void _startSessionTimer() {
-    // موتور ممکن است چندین بار CONNECTED بفرستد.
-    // زمان اتصال نباید با هر پیام از ابتدا محاسبه شود.
     if (_sessionStarted) return;
 
     _sessionStarted = true;
@@ -52,54 +56,60 @@ class VpnService {
   }
 
   static Future<void> _stopExpiredSession(int generation) async {
-    if (generation != _sessionGeneration || !_sessionStarted) {
-      return;
-    }
+    if (generation != _sessionGeneration || !_sessionStarted) return;
 
     try {
-      await instance._engine.stopV2Ray();
-
-      // وضعیت رابط کاربری را خود موتور اعلام می‌کند.
-      // اینجا وضعیت ساختگی DISCONNECTED ارسال نمی‌کنیم.
+      if (_wireGuardActive) {
+        await _wireGuard.stop();
+        _wireGuardActive = false;
+        _publishWireGuardStatus('DISCONNECTED');
+      } else {
+        await instance._engine.stopV2Ray();
+      }
     } catch (_) {
-      // توقف ممکن است موقتاً خطا بدهد.
-      // فقط برای همین اتصال دوباره تلاش می‌کنیم.
+      // در صورت شکست توقف، برای همین نشست دوباره تلاش می‌شود.
     }
 
-    if (generation != _sessionGeneration || !_sessionStarted) {
-      return;
-    }
+    if (generation != _sessionGeneration || !_sessionStarted) return;
 
-    // اگر موتور هنوز قطع‌شدن را اعلام نکرد، دوباره درخواست قطع بده.
-    _sessionTimer = Timer(const Duration(seconds: 5), () {
-      unawaited(_stopExpiredSession(generation));
-    });
+    if (_wireGuardActive || _latestStatus.state.toUpperCase() != 'DISCONNECTED') {
+      _sessionTimer = Timer(const Duration(seconds: 5), () {
+        unawaited(_stopExpiredSession(generation));
+      });
+    } else {
+      _cancelSessionTimer();
+    }
   }
-    static void _publishStatus(V2RayStatus status) {
+
+  static void _publishStatus(V2RayStatus status) {
     _latestStatus = status;
 
     switch (status.state.toUpperCase()) {
       case 'CONNECTED':
         _startSessionTimer();
         break;
-
       case 'DISCONNECTED':
         _cancelSessionTimer();
         break;
     }
 
-    if (!_statuses.isClosed) {
-      _statuses.add(status);
-    }
+    if (!_statuses.isClosed) _statuses.add(status);
+  }
+
+  static void _publishWireGuardStatus(String state) {
+    final status = V2RayStatus(
+      state: state,
+      duration: '00:00:00',
+    );
+    _publishStatus(status);
   }
 
   Stream<V2RayStatus> get statusChanges => _statuses.stream;
 
   V2RayStatus get currentStatus => _latestStatus;
 
-  /// Measures the native core's outbound delay; this is not an end-to-end TUN traffic test.
-  Future<int> getConnectedServerDelay() =>
-      _engine.getConnectedServerDelay();
+  /// تأخیر اختصاصی موتور Xray؛ برای WireGuard ممکن است مقدار معتبری نداشته باشد.
+  Future<int> getConnectedServerDelay() => _engine.getConnectedServerDelay();
 
   Future<void> initialize() async {
     if (_initialized) return;
@@ -129,81 +139,136 @@ class VpnService {
     required String remark,
     Duration timeout = const Duration(seconds: 25),
   }) async {
-    if (_attemptInProgress) {
-      throw const VpnConnectionBusyException();
-    }
+    if (_attemptInProgress) throw const VpnConnectionBusyException();
 
     _attemptInProgress = true;
     _cancelSessionTimer();
 
     try {
-      await initialize();
-      
-      if (!await _engine.requestPermission()) {
-        throw const VpnPermissionException();
+      final value = profile.trim();
+      if (value.isEmpty) {
+        throw const FormatException('VPN profile is empty.');
       }
 
-      final config = _toEngineConfig(profile);
-      final connected = Completer<void>();
-      final connectedFuture = connected.future;
-
-      // خطای احتمالی را از زمان ساخت Completer مدیریت می‌کنیم؛ سپس همان Future
-      // را پایین‌تر await می‌کنیم تا خطای اتصال به caller برگردد.
-      connectedFuture.then<void>(
-        (_) {},
-        onError: (Object _, StackTrace __) {},
-      );
-
-      var sawConnecting = false;
-      final subscription = statusChanges.listen((status) {
-        final state = status.state.toUpperCase();
-
-        if (state == 'CONNECTING') {
-          sawConnecting = true;
-        }
-
-        if (state == 'CONNECTED' && !connected.isCompleted) {
-          connected.complete();
-        } else if ((state == 'ERROR' ||
-                (state == 'DISCONNECTED' && sawConnecting)) &&
-            !connected.isCompleted) {
-          connected.completeError(const VpnConnectionException());
-        }
-      });
-
-      try {
-        await _engine.startV2Ray(
-          remark: remark,
-          config: config,
-          blockedApps: null,
-          bypassSubnets: null,
-          proxyOnly: false,
-          notificationDisconnectButtonName: 'DISCONNECT',
-        );
-
-        await connectedFuture.timeout(timeout);
-        await _verifyDataPlane();
-      } on TimeoutException {
-        await _stopPreservingFailure();
-        throw const VpnConnectionTimeoutException();
-      } on VpnDataPlaneException {
-        await _stopPreservingFailure();
-        rethrow;
-      } catch (_) {
-        await _stopPreservingFailure();
-        // جزئیات خطای بومی ممکن است حاوی دادهٔ حساس پروفایل باشند.
-        throw const VpnConnectionException();
-      } finally {
-        await subscription.cancel();
+      if (_isWireGuardProfile(value)) {
+        await _connectWireGuard(value, timeout: timeout);
+      } else {
+        await _connectXray(value, remark: remark, timeout: timeout);
       }
     } finally {
       _attemptInProgress = false;
     }
   }
 
+  bool _isWireGuardProfile(String profile) =>
+      RegExp(r'^\[Interface\]\s*$', multiLine: true).hasMatch(profile);
 
-  /// Requires a successful HTTPS request through Android's active VPN route.
-  /// The native CONNECTED callback alone is not treated as a working tunnel.
+  Future<void> _connectWireGuard(
+    String profile, {
+    required Duration timeout,
+  }) async {
+    // اگر قبلاً Xray فعال بوده، ابتدا همان موتور را متوقف می‌کنیم.
+    await initialize();
+    await _engine.stopV2Ray();
+
+    final config = WireGuardConfig.parse(profile);
+    final prepared = await _wireGuard.prepare();
+    if (!prepared) throw const VpnPermissionException();
+
+    _publishWireGuardStatus('CONNECTING');
+
+    try {
+      await _wireGuard.start(config).timeout(timeout);
+      _wireGuardActive = true;
+
+      final state = await _wireGuard.state();
+      if (state != WireGuardState.up) {
+        throw const VpnConnectionException();
+      }
+
+      _publishWireGuardStatus('CONNECTED');
+      await _verifyDataPlane();
+    } catch (_) {
+      try {
+        await _wireGuard.stop();
+      } catch (_) {
+        // خطای توقف جای خطای اصلی را نمی‌گیرد.
+      }
+      _wireGuardActive = false;
+      _publishWireGuardStatus('DISCONNECTED');
+      rethrow;
+    }
+  }
+
+  Future<void> _connectXray(
+    String profile, {
+    required String remark,
+    required Duration timeout,
+  }) async {
+    // WireGuard و Xray نباید هم‌زمان VPN سیستم را در اختیار بگیرند.
+    if (_wireGuardActive) {
+      await _wireGuard.stop();
+      _wireGuardActive = false;
+      _publishWireGuardStatus('DISCONNECTED');
+    }
+
+    await initialize();
+
+    if (!await _engine.requestPermission()) {
+      throw const VpnPermissionException();
+    }
+
+    final config = _toEngineConfig(profile);
+    final connected = Completer<void>();
+    final connectedFuture = connected.future;
+
+    connectedFuture.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
+    );
+
+    var sawConnecting = false;
+    final subscription = statusChanges.listen((status) {
+      final state = status.state.toUpperCase();
+
+      if (state == 'CONNECTING') sawConnecting = true;
+
+      if (state == 'CONNECTED' && !connected.isCompleted) {
+        connected.complete();
+      } else if ((state == 'ERROR' ||
+              (state == 'DISCONNECTED' && sawConnecting)) &&
+          !connected.isCompleted) {
+        connected.completeError(const VpnConnectionException());
+      }
+    });
+
+    try {
+      await _engine.startV2Ray(
+        remark: remark,
+        config: config,
+        blockedApps: null,
+        bypassSubnets: null,
+        proxyOnly: false,
+        notificationDisconnectButtonName: 'DISCONNECT',
+      );
+
+      await connectedFuture.timeout(timeout);
+      await _verifyDataPlane();
+    } on TimeoutException {
+      await _stopPreservingFailure();
+      throw const VpnConnectionTimeoutException();
+    } on VpnDataPlaneException {
+      await _stopPreservingFailure();
+      rethrow;
+    } catch (_) {
+      await _stopPreservingFailure();
+      throw const VpnConnectionException();
+    } finally {
+      await subscription.cancel();
+    }
+  }
+
+  /// بررسی عبور واقعی ترافیک از مسیر VPN با درخواست HTTPS.
   Future<void> _verifyDataPlane() async {
     for (var attempt = 0; attempt < 3; attempt++) {
       try {
@@ -222,7 +287,7 @@ class VpnService {
             });
         if (response.statusCode == 200 && validIpv4) return;
       } catch (_) {
-        // Retry briefly while Android installs the VPN routes.
+        // هنگام نصب routeهای VPN چند بار با فاصله کوتاه تلاش می‌کنیم.
       }
       if (attempt < 2) {
         await Future<void>.delayed(const Duration(seconds: 1));
@@ -263,6 +328,15 @@ class VpnService {
   Future<void> verifyActiveDataPlane() => _verifyDataPlane();
 
   Future<void> disconnect() async {
+    _cancelSessionTimer();
+
+    if (_wireGuardActive) {
+      await _wireGuard.stop();
+      _wireGuardActive = false;
+      _publishWireGuardStatus('DISCONNECTED');
+      return;
+    }
+
     await initialize();
     await _engine.stopV2Ray();
   }
