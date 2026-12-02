@@ -40,11 +40,11 @@ def install_profile_delivery(
     issuer,
     algorithm,
 ):
-    """
-    Install device registration, approval and protected profile delivery.
+    """Install automatic device registration and protected profile delivery.
 
-    New devices are disabled until approved by an administrator.
-    Admin credentials must never be included in the mobile application.
+    New device identities are enabled on first registration. Administrators can
+    still disable a device from the dashboard; re-registering that same identity
+    does not silently restore its access.
     """
 
     router = APIRouter()
@@ -134,7 +134,7 @@ def install_profile_delivery(
         if row is None or not bool(row["enabled"]):
             raise HTTPException(
                 status_code=403,
-                detail="Device is not approved",
+                detail="Device access is disabled",
             )
 
         return claims
@@ -157,7 +157,7 @@ def install_profile_delivery(
                     last_seen_at,
                     enabled
                 )
-                VALUES (?, ?, ?, 0)
+                VALUES (?, ?, ?, 1)
                 ON CONFLICT (device_id) DO NOTHING
                 """,
                 (
@@ -176,9 +176,9 @@ def install_profile_delivery(
                 (payload.device_id,),
             ).fetchone()
 
-            approved = row is not None and bool(row["enabled"])
+            enabled = row is not None and bool(row["enabled"])
 
-            if approved:
+            if enabled:
                 conn.execute(
                     """
                     UPDATE client_devices
@@ -188,12 +188,11 @@ def install_profile_delivery(
                     (timestamp, payload.device_id),
                 )
 
-        # Raise only after leaving the database context.
-        # This keeps a new pending device saved in the database.
-        if not approved:
+        # Keep administrator-revoked identities disabled even if they register again.
+        if not enabled:
             raise HTTPException(
                 status_code=403,
-                detail="Device is awaiting approval or disabled",
+                detail="Device access is disabled",
                 headers={"Cache-Control": "no-store"},
             )
 
