@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_v2ray_client/flutter_v2ray.dart';
 import 'package:flutter_wireguard_tunnel/flutter_wireguard_tunnel.dart';
@@ -66,6 +67,8 @@ class VpnService {
       if (_wireGuardActive) {
         await _wireGuard.stop();
         _wireGuardActive = false;
+        _activeEngine = _VpnEngine.none;
+        _stopWireGuardMonitor();
         _publishWireGuardStatus('DISCONNECTED');
       } else {
         await instance._engine.stopV2Ray();
@@ -190,6 +193,7 @@ class VpnService {
     }
     await initialize();
     await _engine.stopV2Ray();
+    _cancelSessionTimer();
 
     final config = WireGuardConfig.parse(profile);
     final prepared = await _wireGuard.prepare();
@@ -310,15 +314,16 @@ class VpnService {
       'api.ipify.org',
       type: InternetAddressType.IPv4,
     ).timeout(timeout);
-    final candidates = addresses.where((a) => a.type == InternetAddressType.IPv4);
-    final probeAddress = candidates.cast<InternetAddress?>().firstWhere(
-          (address) =>
-              address != null &&
-              config.allowedIps.any(
-                (cidr) => _ipv4AddressInCidr(address.address, cidr),
-              ),
-          orElse: () => null,
-        );
+    InternetAddress? probeAddress;
+    for (final address in addresses) {
+      if (address.type == InternetAddressType.IPv4 &&
+          config.allowedIps.any(
+            (cidr) => _ipv4AddressInCidr(address.address, cidr),
+          )) {
+        probeAddress = address;
+        break;
+      }
+    }
     if (probeAddress == null) {
       throw const VpnDataPlaneException();
     }
