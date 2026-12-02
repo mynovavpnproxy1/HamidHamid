@@ -21,14 +21,11 @@ class SecureStorageService {
     await _storage.write(key: _accessTokenKey, value: value);
   }
 
-  Future<String?> readAccessToken() =>
-      _storage.read(key: _accessTokenKey);
+  Future<String?> readAccessToken() => _storage.read(key: _accessTokenKey);
 
-  Future<void> clearAccessToken() =>
-      _storage.delete(key: _accessTokenKey);
+  Future<void> clearAccessToken() => _storage.delete(key: _accessTokenKey);
 
-  Future<String?> readDeviceId() =>
-      _storage.read(key: _deviceIdKey);
+  Future<String?> readDeviceId() => _storage.read(key: _deviceIdKey);
 
   Future<void> writeDeviceId(String deviceId) async {
     final value = deviceId.trim();
@@ -42,6 +39,5 @@ class SecureStorageService {
     await _storage.write(key: _deviceIdKey, value: value);
   }
 
-  Future<void> clearDeviceId() =>
-      _storage.delete(key: _deviceIdKey);
+  Future<void> clearDeviceId() => _storage.delete(key: _deviceIdKey);
 }
