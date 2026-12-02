@@ -335,13 +335,15 @@ class VpnService {
 
     final client = HttpClient()
       ..connectionTimeout = timeout
-      ..findProxy = (_) => 'DIRECT'
-        ..connectionFactory = (uri, proxyHost, proxyPort) {
-          if (proxyHost != null || proxyPort != null) {
-            throw const VpnDataPlaneException();
-          }
-          return Socket.startConnect(targetAddress, uri.port);
-        };
+      ..findProxy = (_) {
+        return 'DIRECT';
+      }
+      ..connectionFactory = (uri, proxyHost, proxyPort) {
+        if (proxyHost != null || proxyPort != null) {
+          throw const VpnDataPlaneException();
+        }
+        return Socket.startConnect(targetAddress, uri.port);
+      };
 
     try {
       final request =
