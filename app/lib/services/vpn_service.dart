@@ -107,7 +107,13 @@ class VpnService {
       state: state,
       duration: '00:00:00',
     );
-    _publishStatus(status);
+    _latestStatus = status;
+    if (state.toUpperCase() == 'CONNECTED') {
+      _startSessionTimer();
+    } else if (state.toUpperCase() == 'DISCONNECTED') {
+      _cancelSessionTimer();
+    }
+    if (!_statuses.isClosed) _statuses.add(status);
   }
 
   Stream<V2RayStatus> get statusChanges => _statuses.stream;
@@ -172,7 +178,16 @@ class VpnService {
     String profile, {
     required Duration timeout,
   }) async {
-    // Stop Xray before assigning ownership to WireGuard.
+    // Stop whichever engine currently owns Android's single VPN slot.
+    if (_wireGuardActive) {
+      await _wireGuard.stop();
+      _wireGuardActive = false;
+      _activeEngine = _VpnEngine.none;
+      _wireGuardGeneration++;
+      _stopWireGuardMonitor();
+      _cancelSessionTimer();
+      _publishWireGuardStatus('DISCONNECTED');
+    }
     await initialize();
     await _engine.stopV2Ray();
 
