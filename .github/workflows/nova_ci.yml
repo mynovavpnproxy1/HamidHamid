@@ -79,10 +79,29 @@ jobs:
           if [ ! -d android ]; then
             flutter create --platforms=android --org=com.novavpn --project-name=app --no-pub .
           fi
+      - name: Set Android minimum SDK for WireGuard
+        shell: bash
+        run: |
+          if [ -f android/app/build.gradle.kts ]; then
+            sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts
+          elif [ -f android/app/build.gradle ]; then
+            sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 24/' android/app/build.gradle
+          else
+            echo "::error::Android app Gradle file was not generated."
+            exit 1
+          fi
+      - name: Configure Git authentication for private Xray dependency
+        env:
+          V2RAY_REPO_TOKEN: ${{ secrets.V2RAY_REPO_TOKEN }}
+        shell: bash
+        run: |
+          if [ -z "$V2RAY_REPO_TOKEN" ]; then
+            echo "::error::Add the V2RAY_REPO_TOKEN repository secret with read access to mynovavpnproxy1/flutter_v2ray_client."
+            exit 1
+          fi
+          git config --global url."https://x-access-token:${V2RAY_REPO_TOKEN}@github.com/".insteadOf "https://github.com/"
       - name: Resolve dependencies
         run: flutter pub get
-      - name: Format Dart sources
-        run: dart format lib test
       - name: Check Dart formatting
         run: dart format --output=none --set-exit-if-changed lib test
       - name: Analyze Flutter project
