@@ -324,18 +324,20 @@ class VpnService {
         break;
       }
     }
-    if (probeAddress == null) {
+    final targetAddress = probeAddress;
+    if (targetAddress == null) {
       throw const VpnDataPlaneException();
     }
 
-    final client = HttpClient();
-    client.connectionFactory = (uri, proxyHost, proxyPort) async {
-      final socket = await Socket.connect(
-        probeAddress,
-        uri.port,
-      ).timeout(timeout);
-      return ConnectionTask<Socket>.fromSocket(socket, socket.destroy);
-    };
+    final client = HttpClient()
+      ..connectionTimeout = timeout
+      ..findProxy = (_) => 'DIRECT'
+      ..connectionFactory = (uri, proxyHost, proxyPort) {
+        if (proxyHost != null || proxyPort != null) {
+          throw const VpnDataPlaneException();
+        }
+        return Socket.startConnect(targetAddress, uri.port);
+      };
 
     try {
       final request = await client
