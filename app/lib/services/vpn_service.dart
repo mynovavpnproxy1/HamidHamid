@@ -397,6 +397,7 @@ class VpnService {
       await _wireGuard.stop();
       _wireGuardActive = false;
       _activeEngine = _VpnEngine.none;
+      _wireGuardGeneration++;
       _stopWireGuardMonitor();
       _cancelSessionTimer();
       _publishWireGuardStatus('DISCONNECTED');
