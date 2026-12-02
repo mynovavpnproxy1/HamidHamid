@@ -72,6 +72,8 @@ class VpnService {
         _publishWireGuardStatus('DISCONNECTED');
       } else {
         await instance._engine.stopV2Ray();
+        _activeEngine = _VpnEngine.none;
+        _publishWireGuardStatus('DISCONNECTED');
       }
     } catch (_) {
       // در صورت شکست توقف، برای همین نشست دوباره تلاش می‌شود.
@@ -193,6 +195,7 @@ class VpnService {
     }
     await initialize();
     await _engine.stopV2Ray();
+    _activeEngine = _VpnEngine.none;
     _cancelSessionTimer();
 
     final config = WireGuardConfig.parse(profile);
@@ -409,6 +412,7 @@ class VpnService {
     _activeEngine = _VpnEngine.xray;
 
     if (!await _engine.requestPermission()) {
+      _activeEngine = _VpnEngine.none;
       throw const VpnPermissionException();
     }
 
@@ -514,8 +518,12 @@ class VpnService {
   Future<void> _stopPreservingFailure() async {
     try {
       await _engine.stopV2Ray();
+      _activeEngine = _VpnEngine.none;
+      _cancelSessionTimer();
+      _publishWireGuardStatus('DISCONNECTED');
     } catch (_) {
-      // خطای توقف نباید جای خطای اصلی اتصال را بگیرد.
+      // Preserve a watchdog when native shutdown fails; do not claim disconnect.
+      _startSessionTimer();
     }
   }
 
@@ -538,6 +546,7 @@ class VpnService {
     await _engine.stopV2Ray();
     _activeEngine = _VpnEngine.none;
     _cancelSessionTimer();
+    _publishWireGuardStatus('DISCONNECTED');
   }
 }
 
