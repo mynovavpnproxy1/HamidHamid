@@ -1,0 +1,1 @@
+- `POST /api/v1/client/register` — register a device ID. New devices are enabled automatically. Existing devices remain disabled if an administrator revoked them.
