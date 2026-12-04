@@ -186,6 +186,61 @@ def test_announcement_banner_can_be_managed_and_is_public_only_when_enabled(clie
 
 
 
+def test_admin_can_delete_pending_and_approved_devices(client):
+    headers = admin_headers(client)
+    created = client.post(
+        "/api/v1/admin/servers",
+        headers=headers,
+        json=server_payload(),
+    )
+    assert created.status_code == 201
+    server_id = created.json()["id"]
+    device_id = "c" * 64
+
+    pending = client.post("/api/v1/client/register", json={"device_id": device_id})
+    assert pending.status_code == 403
+    assert client.delete(f"/api/v1/admin/devices/{device_id}").status_code == 401
+
+    deleted_pending = client.delete(
+        f"/api/v1/admin/devices/{device_id}",
+        headers=headers,
+    )
+    assert deleted_pending.status_code == 200
+    assert deleted_pending.json() == {"device_id": device_id, "deleted": True}
+    assert all(
+        item["device_id"] != device_id
+        for item in client.get("/api/v1/admin/devices", headers=headers).json()["devices"]
+    )
+
+    client.post("/api/v1/client/register", json={"device_id": device_id})
+    approved = client.put(
+        f"/api/v1/admin/devices/{device_id}",
+        headers=headers,
+        json={"enabled": True},
+    )
+    assert approved.status_code == 200
+    registration = client.post("/api/v1/client/register", json={"device_id": device_id})
+    assert registration.status_code == 200
+    token = registration.json()["access_token"]
+
+    deleted_approved = client.delete(
+        f"/api/v1/admin/devices/{device_id}",
+        headers=headers,
+    )
+    assert deleted_approved.status_code == 200
+    revoked_profile = client.get(
+        f"/api/v1/servers/{server_id}/config",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert revoked_profile.status_code == 403
+
+    missing = client.delete(
+        f"/api/v1/admin/devices/{device_id}",
+        headers=headers,
+    )
+    assert missing.status_code == 404
+
+
 def test_admin_routes_require_authentication(client):
     assert client.get("/api/v1/admin/servers").status_code == 401
     assert client.get("/api/v1/admin/servers", headers={"Authorization": "Bearer invalid"}).status_code == 401
