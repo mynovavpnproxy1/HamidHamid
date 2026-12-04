@@ -277,6 +277,33 @@ def install_profile_delivery(
             "enabled": payload.enabled,
         }
 
+    @router.delete("/api/v1/admin/devices/{device_id}")
+    def delete_device(
+        device_id: str,
+        _: dict = Depends(admin_claims),
+    ) -> dict:
+        require_device_id(device_id)
+
+        with database() as conn:
+            cursor = conn.execute(
+                """
+                DELETE FROM client_devices
+                WHERE device_id = ?
+                """,
+                (device_id,),
+            )
+
+            if cursor.rowcount == 0:
+                raise HTTPException(
+                    status_code=404,
+                    detail="Device not found",
+                )
+
+        return {
+            "device_id": device_id,
+            "deleted": True,
+        }
+
     @router.get("/api/v1/servers/{server_id}/config")
     def get_server_config(
         server_id: str,
