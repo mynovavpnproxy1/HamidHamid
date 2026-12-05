@@ -60,7 +60,7 @@ jobs:
         run: python -m pytest -q
 
   android:
-    name: Flutter checks and Android debug build
+    name: Flutter checks and signed Android release
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -116,14 +116,13 @@ jobs:
         shell: bash
         run: |
           dart format lib test
-          if ! git diff --quiet -- app/lib app/test; then
+          if ! git diff --quiet -- lib test; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add app/lib app/test
+            git add lib test
             git commit -m "style: format Dart source and tests"
             git push origin "HEAD:${GITHUB_REF_NAME}"
-            echo "::notice::Formatting changes committed. A fresh workflow run will validate the committed files."
-            exit 0
+            echo "::notice::Formatting changes committed. Continuing checks and signed release build from the formatted workspace."
           fi
       - name: Check Dart formatting
         run: dart format --output=none --set-exit-if-changed lib test
