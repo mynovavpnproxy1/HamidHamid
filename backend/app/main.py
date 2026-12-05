@@ -29,7 +29,7 @@ JWT_SECRET = os.getenv("JWT_SECRET", "")
 TOKEN_TTL_MINUTES = int(os.getenv("TOKEN_TTL_MINUTES", "30"))
 ALGORITHM = "HS256"
 TOKEN_ISSUER = "nova-vpn-api"
-SUPPORTED_PROTOCOLS = {"VLESS", "VMESS", "TROJAN", "SHADOWSOCKS"}
+SUPPORTED_PROTOCOLS = {"VLESS", "VMESS", "TROJAN", "SHADOWSOCKS", "WIREGUARD"}
 COUNTRY_CODE = re.compile(r"^[A-Z]{2}$")
 PROFILE_SCHEMES = {
     "VLESS": {"vless"},
@@ -208,7 +208,25 @@ class ServerInput(BaseModel):
         value = value.strip()
         if not value:
             raise ValueError("Configuration cannot be blank")
-        if "://" in value:
+        if re.search(r"^\\[Interface\\]\\s*$", value, re.MULTILINE | re.IGNORECASE):
+            sections: dict[str, set[str]] = {}
+            current = ""
+            for raw_line in value.splitlines():
+                line = raw_line.split("#", 1)[0].split(";", 1)[0].strip()
+                if not line:
+                    continue
+                section = re.fullmatch(r"\\[([^]]+)\\]", line)
+                if section:
+                    current = section.group(1).strip().lower()
+                    sections.setdefault(current, set())
+                    continue
+                if "=" in line and current:
+                    sections[current].add(line.split("=", 1)[0].strip().lower())
+            if not {"privatekey", "address"}.issubset(sections.get("interface", set())):
+                raise ValueError("WireGuard [Interface] requires PrivateKey and Address")
+            if not {"publickey", "endpoint", "allowedips"}.issubset(sections.get("peer", set())):
+                raise ValueError("WireGuard [Peer] requires PublicKey, Endpoint and AllowedIPs")
+        elif "://" in value:
             scheme = value.split("://", 1)[0].lower()
             known_schemes = {item for schemes in PROFILE_SCHEMES.values() for item in schemes}
             if scheme not in known_schemes:
@@ -221,11 +239,16 @@ class ServerInput(BaseModel):
             if not isinstance(parsed, dict):
                 raise ValueError("Profile JSON must be an object")
         else:
-            raise ValueError("Profile must be a supported protocol URI or JSON object")
+            raise ValueError("Profile must be a supported protocol URI, WireGuard INI or JSON object")
         return value
 
     @model_validator(mode="after")
     def validate_profile_protocol_and_location(self):
+        is_wireguard = bool(re.search(r"^\\[Interface\\]\\s*$", self.config, re.MULTILINE | re.IGNORECASE))
+        if self.protocol == "WIREGUARD" and not is_wireguard:
+            raise ValueError("WireGuard protocol requires a wg-quick INI profile")
+        if is_wireguard and self.protocol != "WIREGUARD":
+            raise ValueError("WireGuard INI profile requires the WireGuard protocol")
         if "://" in self.config:
             scheme = self.config.split("://", 1)[0].lower()
             if scheme not in PROFILE_SCHEMES[self.protocol]:
