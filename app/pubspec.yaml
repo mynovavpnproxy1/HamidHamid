@@ -16,7 +16,7 @@ dependencies:
   flutter_v2ray_client:
     git:
       url: https://github.com/mynovavpnproxy1/flutter_v2ray_client.git
-      ref: 89fdab138073333eb0eaf03ac2e16dbde874be1c
+      ref: 138faaddc216ef2b2960a0acd265151f065234e3
   flutter_wireguard_tunnel: 0.1.1
 
 dev_dependencies:

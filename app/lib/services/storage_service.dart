@@ -27,11 +27,13 @@ class StorageService {
 
   Future<List<String>> readFavoriteServerIds() async =>
       (await SharedPreferences.getInstance())
-          .getStringList(_favoriteServersKey) ?? <String>[];
+          .getStringList(_favoriteServersKey) ??
+      <String>[];
 
   Future<List<String>> readRecentServerIds() async =>
       (await SharedPreferences.getInstance())
-          .getStringList(_recentServersKey) ?? <String>[];
+          .getStringList(_recentServersKey) ??
+      <String>[];
 
   Future<bool> toggleFavoriteServer(String serverId) async {
     final preferences = await SharedPreferences.getInstance();

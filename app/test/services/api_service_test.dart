@@ -78,7 +78,6 @@ void main() {
       api.close();
     });
 
-
     test('merges Vox locations into the server picker', () async {
       final client = MockClient((request) async {
         if (request.url.path == '/api/v1/servers') {
@@ -112,7 +111,8 @@ void main() {
       api.close();
     });
 
-    test('fetches a fresh Vox VLESS config using the protected backend route', () async {
+    test('fetches a fresh Vox VLESS config using the protected backend route',
+        () async {
       final storage = _MemorySecureStorage()..token = 'client-token';
       final client = MockClient((request) async {
         expect(request.url.path, '/api/v1/vox/config');
@@ -247,8 +247,8 @@ void main() {
       final api = ApiService(
         client: MockClient(
           (request) async => request.url.path == '/api/v1/servers'
-            ? http.Response('{"servers":[]}', 200)
-            : http.Response('{"detail":"not configured"}', 503),
+              ? http.Response('{"servers":[]}', 200)
+              : http.Response('{"detail":"not configured"}', 503),
         ),
         baseUrl: 'http://10.0.2.2:8000',
       );

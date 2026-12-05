@@ -62,12 +62,17 @@ jobs:
   android:
     name: Flutter checks and Android debug build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: app
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          # Use the PR source branch, not GitHub's detached merge-ref checkout.
+          ref: ${{ github.event.pull_request.head.ref || github.ref }}
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -102,6 +107,31 @@ jobs:
           git config --global url."https://x-access-token:${V2RAY_REPO_TOKEN}@github.com/".insteadOf "https://github.com/"
       - name: Resolve dependencies
         run: flutter pub get
+      - name: Format Dart sources and commit formatting
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          branch="$GITHUB_HEAD_REF"
+
+          # Refresh the source branch before formatting so the runner starts
+          # from the current remote tip, then commit only formatting changes.
+          git fetch origin "$branch"
+          git checkout -B "$branch" "origin/$branch"
+          dart format lib test
+
+          if [[ -n "$(git status --porcelain -- lib test)" ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add lib test
+            git commit -m "style: format Dart sources"
+
+            # A developer may push while this job is running. Rebase the
+            # formatting commit onto the latest remote tip; never force-push.
+            git fetch origin "$branch"
+            git rebase "origin/$branch"
+            git push origin "HEAD:$branch"
+          fi
       - name: Check Dart formatting
         run: dart format --output=none --set-exit-if-changed lib test
       - name: Analyze Flutter project
