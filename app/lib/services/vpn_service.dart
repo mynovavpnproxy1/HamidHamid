@@ -338,7 +338,32 @@ class VpnService {
     }
 
     await initialize();
-    await _engine.stopV2Ray();
+
+    // stopV2Ray فقط فرمان را به سرویس اندروید می‌فرستد و ممکن است پیش از
+    // خاموش شدن واقعی تونل برگردد. تا دریافت وضعیت DISCONNECTED صبر می‌کنیم.
+    final disconnected = Completer<void>();
+    final subscription = statusChanges.listen((status) {
+      if (status.state.toUpperCase() == 'DISCONNECTED' &&
+          !disconnected.isCompleted) {
+        disconnected.complete();
+      }
+    });
+
+    try {
+      await _engine.stopV2Ray();
+      try {
+        await disconnected.future.timeout(const Duration(seconds: 4));
+      } on TimeoutException {
+        if (_latestStatus.state.toUpperCase() == 'DISCONNECTED') return;
+
+        // اندروید ممکن است فرمان اول را در حین راه‌اندازی سرویس از دست بدهد؛
+        // پیش از گزارش موفقیت یک بار خودکار فرمان توقف را دوباره می‌فرستیم.
+        await _engine.stopV2Ray();
+        await disconnected.future.timeout(const Duration(seconds: 4));
+      }
+    } finally {
+      await subscription.cancel();
+    }
   }
 }
 
