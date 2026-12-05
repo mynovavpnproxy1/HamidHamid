@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_v2ray_client/flutter_v2ray.dart';
 
@@ -19,11 +20,12 @@ class HomeScreen extends StatefulWidget {
 
 enum _ConnectionUi { disconnected, connecting, connected, disconnecting, error }
 
-class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
+class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   final ApiService _api = ApiService();
   final StorageService _storage = StorageService();
   final VpnService _vpn = VpnService();
   late final AnimationController _pulseController;
+  late final AnimationController _globeController;
 
   StreamSubscription<V2RayStatus>? _statusSubscription;
   _ConnectionUi _connection = _ConnectionUi.disconnected;
@@ -56,6 +58,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
       vsync: this,
       duration: const Duration(milliseconds: 2400),
     )..repeat(reverse: true);
+    _globeController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 12),
+    )..repeat();
     _storage.readLanguage().then((language) {
       if (mounted) setState(() => _language = language);
     });
@@ -191,6 +197,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   @override
   void dispose() {
     _pulseController.dispose();
+    _globeController.dispose();
     _statusSubscription?.cancel();
     _api.close();
     super.dispose();
@@ -491,31 +498,31 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 ],
               ),
               const Spacer(),
-              AnimatedRotation(
-                turns: _busy ? 1 : 0,
-                duration: const Duration(seconds: 3),
-                curve: Curves.easeInOut,
-                child: Container(
-                  width: 206,
-                  height: 206,
+              AnimatedBuilder(
+                animation: _globeController,
+                builder: (context, child) => Container(
+                  width: 224,
+                  height: 224,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    border: Border.all(color: const Color(0xFF254A88), width: 1.4),
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0xFF2D70FF).withValues(alpha: .14),
-                        blurRadius: 34,
-                        spreadRadius: 6,
+                        color: const Color(0xFF2D8CFF).withValues(alpha: .28),
+                        blurRadius: 42,
+                        spreadRadius: 5,
+                      ),
+                      BoxShadow(
+                        color: const Color(0xFF20D6C7).withValues(alpha: .12),
+                        blurRadius: 62,
+                        spreadRadius: 10,
                       ),
                     ],
                   ),
-                  child: ClipOval(
-                    child: Image.asset(
-                      _lightTheme ? 'assets/brand/nova_logo_new.jpg' : 'assets/brand/nova_logo_dark.jpg',
-                      width: 206,
-                      height: 206,
-                      fit: BoxFit.cover,
+                  child: CustomPaint(
+                    painter: _RotatingGlobePainter(
+                      rotation: _globeController.value * math.pi * 2,
                     ),
+                    child: const SizedBox.expand(),
                   ),
                 ),
               ),
@@ -978,4 +985,193 @@ class _ConnectionMetric extends StatelessWidget {
           Text(label, style: const TextStyle(fontSize: 11, color: Colors.white54)),
         ],
       );
+}
+
+
+class _RotatingGlobePainter extends CustomPainter {
+  const _RotatingGlobePainter({required this.rotation});
+
+  final double rotation;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final radius = math.min(size.width, size.height) * .445;
+    final sphere = Rect.fromCircle(center: center, radius: radius);
+    final spherePath = Path()..addOval(sphere);
+
+    canvas.drawCircle(
+      center.translate(0, radius * .045),
+      radius * 1.015,
+      Paint()
+        ..color = const Color(0xFF06101F).withValues(alpha: .5)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9),
+    );
+
+    canvas.save();
+    canvas.clipPath(spherePath);
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment(-.34, -.42),
+          radius: .98,
+          colors: [
+            Color(0xFF4BE4E0),
+            Color(0xFF168FCB),
+            Color(0xFF07508F),
+            Color(0xFF031C43),
+          ],
+          stops: [0, .34, .72, 1],
+        ).createShader(sphere),
+    );
+
+    final mapPaint = Paint()
+      ..color = const Color(0xFF64D68A)
+      ..style = PaintingStyle.fill;
+    final coastPaint = Paint()
+      ..color = const Color(0xFFB4F5B7).withValues(alpha: .72)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.15;
+
+    final continents = <Path>[
+      _landPath([
+        [-.82, -.52], [-.65, -.72], [-.43, -.68], [-.31, -.52],
+        [-.39, -.36], [-.29, -.19], [-.39, .02], [-.48, .23],
+        [-.58, .48], [-.72, .29], [-.76, .02], [-.88, -.18],
+      ]),
+      _landPath([
+        [-.39, .14], [-.21, .19], [-.13, .39], [-.22, .62],
+        [-.31, .87], [-.43, .64], [-.48, .38],
+      ]),
+      _landPath([
+        [-.13, -.54], [.04, -.69], [.27, -.64], [.34, -.48],
+        [.23, -.34], [.13, -.23], [.01, -.29], [-.09, -.18],
+        [-.2, -.28],
+      ]),
+      _landPath([
+        [.02, -.16], [.2, -.23], [.32, -.08], [.28, .12],
+        [.18, .32], [.11, .57], [-.01, .49], [-.08, .22],
+        [-.15, .02],
+      ]),
+      _landPath([
+        [.28, -.56], [.47, -.68], [.7, -.59], [.87, -.39],
+        [.76, -.19], [.61, -.12], [.54, .08], [.39, -.01],
+        [.31, -.23],
+      ]),
+      _landPath([
+        [.54, .17], [.7, .11], [.82, .29], [.74, .49],
+        [.61, .65], [.48, .46],
+      ]),
+      _landPath([
+        [-.02, -.82], [.12, -.87], [.2, -.79], [.1, -.72],
+        [-.04, -.73],
+      ]),
+    ];
+
+    final spinScale = math.cos(rotation);
+    final horizontalScale = .2 + .8 * spinScale.abs();
+    final drift = math.sin(rotation) * radius * .12;
+    canvas.save();
+    canvas.translate(center.dx + drift, center.dy);
+    canvas.scale(spinScale.isNegative ? -horizontalScale : horizontalScale, 1);
+    canvas.translate(-center.dx, -center.dy);
+    for (final land in continents) {
+      final transformed = _scalePath(land, center, radius);
+      canvas.drawPath(transformed, mapPaint);
+      canvas.drawPath(transformed, coastPaint);
+    }
+    canvas.restore();
+
+    final gridPaint = Paint()
+      ..color = const Color(0xFFB5F5FF).withValues(alpha: .27)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    for (final latitude in [-.58, -.3, 0.0, .3, .58]) {
+      final y = center.dy + latitude * radius;
+      final halfWidth = radius * math.sqrt(1 - latitude * latitude);
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(center.dx, y),
+          width: halfWidth * 2,
+          height: radius * .18,
+        ),
+        gridPaint,
+      );
+    }
+    for (var index = 0; index < 4; index++) {
+      final phase = rotation + index * math.pi / 4;
+      final width = radius * 2 * (.16 + .84 * math.cos(phase).abs());
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: center,
+          width: width,
+          height: radius * 2,
+        ),
+        gridPaint,
+      );
+    }
+
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..shader = RadialGradient(
+          center: const Alignment(-.42, -.5),
+          radius: 1.05,
+          colors: [
+            Colors.white.withValues(alpha: .28),
+            Colors.transparent,
+            const Color(0xFF00142F).withValues(alpha: .64),
+          ],
+          stops: const [0, .48, 1],
+        ).createShader(sphere),
+    );
+    canvas.restore();
+
+    canvas.drawCircle(
+      center,
+      radius,
+      Paint()
+        ..color = const Color(0xFF74DFFF).withValues(alpha: .7)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.4,
+    );
+    canvas.drawArc(
+      Rect.fromCircle(center: center, radius: radius + 5),
+      rotation * .35,
+      math.pi * 1.22,
+      false,
+      Paint()
+        ..color = const Color(0xFF3B9EFF).withValues(alpha: .42)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
+  }
+
+  Path _landPath(List<List<double>> points) {
+    final path = Path();
+    for (var index = 0; index < points.length; index++) {
+      final point = points[index];
+      final offset = Offset(point[0], point[1]);
+      if (index == 0) {
+        path.moveTo(offset.dx, offset.dy);
+      } else {
+        path.lineTo(offset.dx, offset.dy);
+      }
+    }
+    return path..close();
+  }
+
+  Path _scalePath(Path path, Offset center, double radius) {
+    final matrix = Matrix4.identity()
+      ..translate(center.dx, center.dy)
+      ..scale(radius, radius);
+    return path.transform(matrix.storage);
+  }
+
+  @override
+  bool shouldRepaint(covariant _RotatingGlobePainter oldDelegate) =>
+      oldDelegate.rotation != rotation;
 }
