@@ -42,6 +42,72 @@ def server_payload(**overrides):
     }
 
 
+def test_wireguard_profile_is_accepted_and_delivered_as_wireguard(client):
+    headers = admin_headers(client)
+    profile = """[Interface]
+PrivateKey = AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+Address = 10.66.0.2/32
+DNS = 1.1.1.1
+
+[Peer]
+PublicKey = BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=
+Endpoint = vpn.example.com:51820
+AllowedIPs = 0.0.0.0/0, ::/0
+PersistentKeepalive = 25
+"""
+    created = client.post(
+        "/api/v1/admin/servers",
+        headers=headers,
+        json=server_payload(
+            protocol="WIREGUARD",
+            country_code="DE",
+            country_name_fa="آلمان",
+            country_name_en="Germany",
+            location_name_fa="فرانکفورت",
+            location_name_en="Frankfurt",
+            location_verified=True,
+            config=profile,
+        ),
+    )
+    assert created.status_code == 201
+    assert created.json()["protocol"] == "WIREGUARD"
+
+    public = client.get("/api/v1/servers")
+    assert public.status_code == 200
+    assert public.json()["servers"][0]["protocol"] == "WIREGUARD"
+    assert public.json()["servers"][0]["country_code"] == "DE"
+    assert "PrivateKey" not in public.text
+
+    detail = client.get(
+        f"/api/v1/admin/servers/{created.json()['id']}",
+        headers=headers,
+    )
+    assert detail.status_code == 200
+    assert detail.json()["config"] == profile
+
+
+def test_wireguard_profile_requires_interface_and_peer_fields(client):
+    headers = admin_headers(client)
+    incomplete = "[Interface]\\nAddress = 10.66.0.2/32\\n\\n[Peer]\\nPublicKey = key"
+    response = client.post(
+        "/api/v1/admin/servers",
+        headers=headers,
+        json=server_payload(protocol="WIREGUARD", config=incomplete),
+    )
+    assert response.status_code == 422
+
+
+def test_wireguard_ini_cannot_be_saved_under_another_protocol(client):
+    headers = admin_headers(client)
+    profile = "[Interface]\\nPrivateKey = key\\nAddress = 10.66.0.2/32\\n[Peer]\\nPublicKey = key\\nEndpoint = vpn.example.com:51820\\nAllowedIPs = 0.0.0.0/0"
+    response = client.post(
+        "/api/v1/admin/servers",
+        headers=headers,
+        json=server_payload(protocol="VLESS", config=profile),
+    )
+    assert response.status_code == 422
+
+
 def test_database_starts_empty_and_public_api_has_no_fake_servers(client):
     assert client.get("/health").json() == {"status": "ok"}
     assert client.get("/ready").json() == {"status": "ready"}
