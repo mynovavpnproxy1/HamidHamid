@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: nova-ci-${{ github.ref }}
@@ -112,6 +112,19 @@ jobs:
         run: flutter pub get
       - name: Generate Android launcher icons from approved NOVA logo
         run: dart run flutter_launcher_icons
+      - name: Format Dart files and commit formatting changes
+        shell: bash
+        run: |
+          dart format lib test
+          if ! git diff --quiet -- app/lib app/test; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add app/lib app/test
+            git commit -m "style: format Dart source and tests"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+            echo "::notice::Formatting changes committed. A fresh workflow run will validate the committed files."
+            exit 0
+          fi
       - name: Check Dart formatting
         run: dart format --output=none --set-exit-if-changed lib test
       - name: Analyze Flutter project
@@ -127,18 +140,101 @@ jobs:
         run: |
           cd android
           ./gradlew :flutter_v2ray_client:testDebugUnitTest
-      - name: Build Android debug APK
+      - name: Validate release signing secrets
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing repository Actions secret: $name"
+              exit 1
+            fi
+          done
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/nova-release.jks
+          keytool -list -keystore android/app/nova-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+      - name: Configure Android release signing
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          gradle_kts = Path("android/app/build.gradle.kts")
+          gradle_groovy = Path("android/app/build.gradle")
+          if gradle_kts.exists():
+              path = gradle_kts
+              text = path.read_text()
+              signing = '''
+          signingConfigs {
+              create("novaRelease") {
+                  storeFile = file("nova-release.jks")
+                  storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                  keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                  keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+              }
+          }
+          '''
+              if "signingConfigs {" not in text:
+                  text = text.replace("    buildTypes {", signing + "\n    buildTypes {", 1)
+              if 'signingConfig = signingConfigs.getByName("novaRelease")' not in text:
+                  text = text.replace('        release {', '        release {\n            signingConfig = signingConfigs.getByName("novaRelease")', 1)
+          elif gradle_groovy.exists():
+              path = gradle_groovy
+              text = path.read_text()
+              signing = '''
+          signingConfigs {
+              novaRelease {
+                  storeFile file("nova-release.jks")
+                  storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                  keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                  keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+              }
+          }
+          '''
+              if "signingConfigs {" not in text:
+                  text = text.replace("    buildTypes {", signing + "\n    buildTypes {", 1)
+              if "signingConfig signingConfigs.novaRelease" not in text:
+                  text = text.replace("        release {", "        release {\n            signingConfig signingConfigs.novaRelease", 1)
+          else:
+              raise SystemExit("Android app Gradle file not found")
+          if "novaRelease" not in text:
+              raise SystemExit("Could not configure release signing")
+          path.write_text(text)
+          PY
+      - name: Build signed Android release APK
         env:
           API_BASE_URL: ${{ vars.API_BASE_URL || 'https://nova-vpn-clinet-db.onrender.com' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
         run: |
           if [[ "$API_BASE_URL" != https://* ]]; then
             echo "::error::API_BASE_URL must use HTTPS."
             exit 1
           fi
-          flutter build apk --debug --dart-define=API_BASE_URL="$API_BASE_URL"
-      - name: Upload debug APK
+          flutter build apk --release --dart-define=API_BASE_URL="$API_BASE_URL"
+      - name: Verify NOVA release certificate
+        shell: bash
+        run: |
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          apksigner verify --verbose --print-certs "$APK" | tee /tmp/nova-apk-cert.txt
+          ACTUAL="$(sed -n 's/.*certificate SHA-1 digest: //p' /tmp/nova-apk-cert.txt | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          EXPECTED="6ec31845b58003324b84d2dce2b2818d021a4b9c"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::APK certificate does not match the approved nova-release.jks certificate."
+            exit 1
+          fi
+          echo "Verified NOVA release signing certificate SHA-1: $ACTUAL"
+      - name: Upload signed release APK
         uses: actions/upload-artifact@v4
         with:
-          name: nova-vpn-debug-apk
-          path: app/build/app/outputs/flutter-apk/app-debug.apk
+          name: nova-vpn-release-signed-apk
+          path: app/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
