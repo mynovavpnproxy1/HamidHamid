@@ -73,19 +73,24 @@ class _SplashScreenState extends State<SplashScreen>
                     mainAxisSize: MainAxisSize.min,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Image.asset(
-                        'assets/brand/nova_logo_dark.jpg',
-                        width: 206,
-                        height: 206,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, __, ___) => const Icon(
-                          Icons.shield_outlined,
-                          size: 164,
-                          color: Color(0xFF3B82F6),
+                      // Mask the colorful square artwork so only the shield logo
+                      // (including its small star) appears on the dark splash.
+                      ClipPath(
+                        clipper: _NovaLogoClipper(),
+                        child: Image.asset(
+                          'assets/brand/nova_logo_dark.jpg',
+                          width: 206,
+                          height: 206,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => const Icon(
+                            Icons.shield_outlined,
+                            size: 164,
+                            color: Color(0xFF3B82F6),
+                          ),
                         ),
                       ),
-                      SizedBox(height: 30),
-                      Text(
+                      const SizedBox(height: 30),
+                      const Text(
                         'NOVA VPN',
                         textAlign: TextAlign.center,
                         style: TextStyle(
@@ -95,9 +100,8 @@ class _SplashScreenState extends State<SplashScreen>
                           color: Color(0xFFF2F5FA),
                         ),
                       ),
-                      SizedBox(height: 14),
-                      SizedBox(height: 18),
-                      Text(
+                      const SizedBox(height: 32),
+                      const Text(
                         'اتصال هوشمند، سریع و امن',
                         textAlign: TextAlign.center,
                         textDirection: TextDirection.rtl,
@@ -107,14 +111,16 @@ class _SplashScreenState extends State<SplashScreen>
                           color: Color(0xFFD4DCE8),
                         ),
                       ),
-                      SizedBox(height: 34),
-                      SizedBox(
+                      const SizedBox(height: 34),
+                      const SizedBox(
                         width: 92,
                         child: LinearProgressIndicator(
                           minHeight: 3,
                           borderRadius: BorderRadius.all(Radius.circular(8)),
                           backgroundColor: Color(0xFF1D2B49),
-                          valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF35A8FF)),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            Color(0xFF35A8FF),
+                          ),
                         ),
                       ),
                     ],
@@ -125,4 +131,37 @@ class _SplashScreenState extends State<SplashScreen>
           ),
         ),
       );
+}
+
+/// Clips the square source artwork to the outline of the NOVA shield and star.
+class _NovaLogoClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    final path = Path()
+      ..moveTo(size.width * .50, size.height * .025)
+      ..lineTo(size.width * .70, size.height * .14)
+      ..lineTo(size.width * .78, size.height * .015)
+      ..lineTo(size.width * .82, size.height * .18)
+      ..lineTo(size.width * .96, size.height * .22)
+      ..lineTo(size.width * .94, size.height * .49)
+      ..quadraticBezierTo(
+        size.width * .91,
+        size.height * .69,
+        size.width * .50,
+        size.height * .97,
+      )
+      ..quadraticBezierTo(
+        size.width * .09,
+        size.height * .69,
+        size.width * .06,
+        size.height * .49,
+      )
+      ..lineTo(size.width * .04, size.height * .22)
+      ..lineTo(size.width * .30, size.height * .14)
+      ..close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(covariant _NovaLogoClipper oldClipper) => false;
 }
