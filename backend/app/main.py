@@ -208,14 +208,14 @@ class ServerInput(BaseModel):
         value = value.strip()
         if not value:
             raise ValueError("Configuration cannot be blank")
-        if re.search(r"^\\[Interface\\]\\s*$", value, re.MULTILINE | re.IGNORECASE):
+        if re.search(r"^\[Interface\]\s*$", value, re.MULTILINE | re.IGNORECASE):
             sections: dict[str, set[str]] = {}
             current = ""
             for raw_line in value.splitlines():
                 line = raw_line.split("#", 1)[0].split(";", 1)[0].strip()
                 if not line:
                     continue
-                section = re.fullmatch(r"\\[([^]]+)\\]", line)
+                section = re.fullmatch(r"\[([^]]+)\]", line)
                 if section:
                     current = section.group(1).strip().lower()
                     sections.setdefault(current, set())
@@ -244,7 +244,7 @@ class ServerInput(BaseModel):
 
     @model_validator(mode="after")
     def validate_profile_protocol_and_location(self):
-        is_wireguard = bool(re.search(r"^\\[Interface\\]\\s*$", self.config, re.MULTILINE | re.IGNORECASE))
+        is_wireguard = bool(re.search(r"^\[Interface\]\s*$", self.config, re.MULTILINE | re.IGNORECASE))
         if self.protocol == "WIREGUARD" and not is_wireguard:
             raise ValueError("WireGuard protocol requires a wg-quick INI profile")
         if is_wireguard and self.protocol != "WIREGUARD":
