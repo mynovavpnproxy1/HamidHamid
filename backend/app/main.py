@@ -205,6 +205,7 @@ class ServerInput(BaseModel):
     @field_validator("config")
     @classmethod
     def config_has_supported_syntax(cls, value: str) -> str:
+        original_value = value
         value = value.strip()
         if not value:
             raise ValueError("Configuration cannot be blank")
@@ -226,6 +227,7 @@ class ServerInput(BaseModel):
                 raise ValueError("WireGuard [Interface] requires PrivateKey and Address")
             if not {"publickey", "endpoint", "allowedips"}.issubset(sections.get("peer", set())):
                 raise ValueError("WireGuard [Peer] requires PublicKey, Endpoint and AllowedIPs")
+            return original_value
         elif "://" in value:
             scheme = value.split("://", 1)[0].lower()
             known_schemes = {item for schemes in PROFILE_SCHEMES.values() for item in schemes}
