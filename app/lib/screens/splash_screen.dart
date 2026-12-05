@@ -114,7 +114,8 @@ class _SplashScreenState extends State<SplashScreen>
                           minHeight: 3,
                           borderRadius: BorderRadius.all(Radius.circular(8)),
                           backgroundColor: Color(0xFF1D2B49),
-                          valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF35A8FF)),
+                          valueColor:
+                              AlwaysStoppedAnimation<Color>(Color(0xFF35A8FF)),
                         ),
                       ),
                     ],

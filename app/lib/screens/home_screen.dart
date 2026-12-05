@@ -87,9 +87,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           if (_connection != _ConnectionUi.connected &&
               _connection != _ConnectionUi.disconnecting) {
             _connection = _ConnectionUi.connecting;
-            _message = _fa
-                ? 'در حال بررسی عبور ترافیک…'
-                : 'Verifying VPN traffic…';
+            _message =
+                _fa ? 'در حال بررسی عبور ترافیک…' : 'Verifying VPN traffic…';
           }
           _duration = status.duration;
           break;
@@ -274,7 +273,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       _busy = true;
       _failoverRunning = true;
       _connection = _ConnectionUi.connecting;
-      _message = _fa ? 'در حال دریافت فهرست سرورها…' : 'Loading available servers…';
+      _message =
+          _fa ? 'در حال دریافت فهرست سرورها…' : 'Loading available servers…';
       _currentAttempt = 0;
       _attemptCount = 0;
     });
@@ -299,17 +299,19 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       if (!mounted) return;
       final preferredId = _preferredServer?.id ?? savedId;
       final savedServer = servers.where((server) => server.id == preferredId);
-      final selectedServer = _preferredServer ??
-          (savedServer.isEmpty ? null : savedServer.first);
+      final selectedServer =
+          _preferredServer ?? (savedServer.isEmpty ? null : savedServer.first);
       final selectedCountryCode = selectedServer?.countryCode;
       bool sameSelectedCity(VpnServer server) {
         if (selectedServer == null) return true;
-        final selectedEn = (selectedServer.locationNameEn ?? '').trim().toLowerCase();
+        final selectedEn =
+            (selectedServer.locationNameEn ?? '').trim().toLowerCase();
         final candidateEn = (server.locationNameEn ?? '').trim().toLowerCase();
         if (selectedEn.isNotEmpty && candidateEn.isNotEmpty) {
           return selectedEn == candidateEn;
         }
-        final selectedFa = (selectedServer.locationNameFa ?? '').trim().toLowerCase();
+        final selectedFa =
+            (selectedServer.locationNameFa ?? '').trim().toLowerCase();
         final candidateFa = (server.locationNameFa ?? '').trim().toLowerCase();
         if (selectedFa.isNotEmpty && candidateFa.isNotEmpty) {
           return selectedFa == candidateFa;
@@ -320,10 +322,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
       final countryServers = selectedCountryCode == null
           ? servers
-          : servers.where((server) =>
-              server.locationVerified &&
-              server.countryCode == selectedCountryCode &&
-              sameSelectedCity(server)).toList();
+          : servers
+              .where((server) =>
+                  server.locationVerified &&
+                  server.countryCode == selectedCountryCode &&
+                  sameSelectedCity(server))
+              .toList();
       if (countryServers.isEmpty) {
         setState(() {
           _connection = _ConnectionUi.error;
@@ -341,8 +345,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
       final connectedServer = await connectWithFallback<VpnServer>(
         candidates: candidates,
-        isFatal: (error) => _cancelRequested ||
-            error is ApiException || error is VpnPermissionException,
+        isFatal: (error) =>
+            _cancelRequested ||
+            error is ApiException ||
+            error is VpnPermissionException,
         onAttempt: (server, index) {
           if (!mounted) return;
           setState(() {
@@ -417,7 +423,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     } catch (_) {
       if (mounted) {
         setState(() {
-          _connection = _cancelRequested ? _ConnectionUi.disconnected : _ConnectionUi.error;
+          _connection = _cancelRequested
+              ? _ConnectionUi.disconnected
+              : _ConnectionUi.error;
           _activeServer = null;
           _message = _cancelRequested
               ? null
@@ -438,7 +446,6 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         _ConnectionUi.disconnecting => _fa ? 'در حال قطع' : 'Disconnecting',
         _ConnectionUi.error => _fa ? 'خطا' : 'Error',
       };
-
 
   String _flag(String? code) {
     if (code == null || code.length != 2) return '🌐';
@@ -490,7 +497,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   IconButton(
                     tooltip: _fa ? 'لغو اتصال' : 'Cancel connection',
                     onPressed: _cancelConnection,
-                    icon: const Icon(Icons.close_rounded, color: Color(0xFFB8B7C0)),
+                    icon: const Icon(Icons.close_rounded,
+                        color: Color(0xFFB8B7C0)),
                   ),
                   const Spacer(),
                   const Text('NOVA VPN  ·  0.1.0',
@@ -545,8 +553,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
-                    selected?.name ??
-                        (_fa ? 'Auto Location' : 'Auto Location'),
+                    selected?.name ?? (_fa ? 'Auto Location' : 'Auto Location'),
                     style: const TextStyle(
                         color: Colors.white,
                         fontSize: 19,
@@ -561,7 +568,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               ),
               const SizedBox(height: 14),
               Text(
-                _message ?? (_fa ? 'در حال آماده‌سازی اتصال…' : 'Preparing connection…'),
+                _message ??
+                    (_fa
+                        ? 'در حال آماده‌سازی اتصال…'
+                        : 'Preparing connection…'),
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Color(0xFF9B99A5), fontSize: 12),
               ),
@@ -582,13 +592,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   _fa
                       ? 'تلاش $_currentAttempt از $_attemptCount'
                       : 'Attempt $_currentAttempt of $_attemptCount',
-                  style: const TextStyle(color: Color(0xFF85838E), fontSize: 10),
+                  style:
+                      const TextStyle(color: Color(0xFF85838E), fontSize: 10),
                 ),
               ],
               const Spacer(),
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
                 decoration: BoxDecoration(
                   color: const Color(0xFF191820),
                   borderRadius: BorderRadius.circular(14),
@@ -637,7 +649,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     return Directionality(
       textDirection: _fa ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
-        backgroundColor: _lightTheme ? const Color(0xFFF2F6FC) : const Color(0xFF0B0A10),
+        backgroundColor:
+            _lightTheme ? const Color(0xFFF2F6FC) : const Color(0xFF0B0A10),
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
@@ -670,13 +683,17 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                       children: [
                         Text('NOVA VPN',
                             style: TextStyle(
-                                color: _lightTheme ? const Color(0xFF20334D) : const Color(0xFFF0F4FF),
+                                color: _lightTheme
+                                    ? const Color(0xFF20334D)
+                                    : const Color(0xFFF0F4FF),
                                 fontSize: 23,
                                 fontWeight: FontWeight.w900,
                                 letterSpacing: 1.2)),
                         const SizedBox(height: 4),
                         Text(
-                          _fa ? 'خصوصی  •  سریع  •  امن' : 'PRIVATE  •  FAST  •  SECURE',
+                          _fa
+                              ? 'خصوصی  •  سریع  •  امن'
+                              : 'PRIVATE  •  FAST  •  SECURE',
                           style: const TextStyle(
                               color: Color(0xFF788CAB),
                               fontSize: 9,
@@ -689,7 +706,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     ClipRRect(
                       borderRadius: BorderRadius.circular(15),
                       child: Image.asset(
-                        _lightTheme ? 'assets/brand/nova_logo_new.jpg' : 'assets/brand/nova_logo_dark.jpg',
+                        _lightTheme
+                            ? 'assets/brand/nova_logo_new.jpg'
+                            : 'assets/brand/nova_logo_dark.jpg',
                         width: 52,
                         height: 52,
                         fit: BoxFit.cover,
@@ -736,7 +755,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           color: _connected ? null : const Color(0xFF101D32),
                           gradient: _connected
                               ? const LinearGradient(
-                                  colors: [Color(0xFF477EFF), Color(0xFF25C6D5)],
+                                  colors: [
+                                    Color(0xFF477EFF),
+                                    Color(0xFF25C6D5)
+                                  ],
                                 )
                               : null,
                           border: Border.all(
@@ -747,8 +769,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: const Color(0xFF367CFF).withValues(
-                                  alpha: .07 + (pulse * .11)),
+                              color: const Color(0xFF367CFF)
+                                  .withValues(alpha: .07 + (pulse * .11)),
                               blurRadius: 18 + (pulse * 18),
                               spreadRadius: 1 + (pulse * 2),
                             ),
@@ -765,7 +787,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                             height: 58,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: _lightTheme ? const Color(0xFFFFFFFF) : const Color(0xFFECEBF0),
+                              color: _lightTheme
+                                  ? const Color(0xFFFFFFFF)
+                                  : const Color(0xFFECEBF0),
                               boxShadow: [
                                 BoxShadow(
                                   color: Colors.black.withValues(alpha: .22),
@@ -787,13 +811,13 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  _connected
-                      ? (_fa ? 'متصل' : 'Connected')
-                      : _stateLabel,
+                  _connected ? (_fa ? 'متصل' : 'Connected') : _stateLabel,
                   style: TextStyle(
                     color: _connected
                         ? const Color(0xFF159B70)
-                        : (_lightTheme ? const Color(0xFF263B59) : const Color(0xFFB8B6C1)),
+                        : (_lightTheme
+                            ? const Color(0xFF263B59)
+                            : const Color(0xFFB8B6C1)),
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
                   ),
@@ -804,9 +828,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                     width: double.infinity,
                     constraints: const BoxConstraints(minHeight: 92),
                     decoration: BoxDecoration(
-                      color: _lightTheme ? const Color(0xFFFFFFFF) : const Color(0xFF14131A),
+                      color: _lightTheme
+                          ? const Color(0xFFFFFFFF)
+                          : const Color(0xFF14131A),
                       borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: _lightTheme ? const Color(0xFFD5E0EF) : const Color(0xFF24232C)),
+                      border: Border.all(
+                          color: _lightTheme
+                              ? const Color(0xFFD5E0EF)
+                              : const Color(0xFF24232C)),
                     ),
                     child: Center(
                       child: Text(
@@ -884,7 +913,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                                     overflow: TextOverflow.ellipsis,
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
-                                        color: _lightTheme ? const Color(0xFF243650) : const Color(0xFFE9E8EE),
+                                        color: _lightTheme
+                                            ? const Color(0xFF243650)
+                                            : const Color(0xFFE9E8EE),
                                         fontSize: 14,
                                         fontWeight: FontWeight.w700),
                                   ),
@@ -957,12 +988,12 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       ),
     );
   }
-
 }
 
 class _ConnectionCancelledException implements Exception {
   const _ConnectionCancelledException();
 }
+
 class _ConnectionMetric extends StatelessWidget {
   const _ConnectionMetric({
     required this.label,
@@ -980,13 +1011,15 @@ class _ConnectionMetric extends StatelessWidget {
         children: [
           Icon(icon, size: 18, color: const Color(0xFF69A0FF)),
           const SizedBox(height: 5),
-          Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+          Text(value,
+              style:
+                  const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
           const SizedBox(height: 3),
-          Text(label, style: const TextStyle(fontSize: 11, color: Colors.white54)),
+          Text(label,
+              style: const TextStyle(fontSize: 11, color: Colors.white54)),
         ],
       );
 }
-
 
 class _RotatingGlobePainter extends CustomPainter {
   const _RotatingGlobePainter({required this.rotation});
@@ -1037,35 +1070,74 @@ class _RotatingGlobePainter extends CustomPainter {
 
     final continents = <Path>[
       _landPath([
-        [-.82, -.52], [-.65, -.72], [-.43, -.68], [-.31, -.52],
-        [-.39, -.36], [-.29, -.19], [-.39, .02], [-.48, .23],
-        [-.58, .48], [-.72, .29], [-.76, .02], [-.88, -.18],
+        [-.82, -.52],
+        [-.65, -.72],
+        [-.43, -.68],
+        [-.31, -.52],
+        [-.39, -.36],
+        [-.29, -.19],
+        [-.39, .02],
+        [-.48, .23],
+        [-.58, .48],
+        [-.72, .29],
+        [-.76, .02],
+        [-.88, -.18],
       ]),
       _landPath([
-        [-.39, .14], [-.21, .19], [-.13, .39], [-.22, .62],
-        [-.31, .87], [-.43, .64], [-.48, .38],
+        [-.39, .14],
+        [-.21, .19],
+        [-.13, .39],
+        [-.22, .62],
+        [-.31, .87],
+        [-.43, .64],
+        [-.48, .38],
       ]),
       _landPath([
-        [-.13, -.54], [.04, -.69], [.27, -.64], [.34, -.48],
-        [.23, -.34], [.13, -.23], [.01, -.29], [-.09, -.18],
+        [-.13, -.54],
+        [.04, -.69],
+        [.27, -.64],
+        [.34, -.48],
+        [.23, -.34],
+        [.13, -.23],
+        [.01, -.29],
+        [-.09, -.18],
         [-.2, -.28],
       ]),
       _landPath([
-        [.02, -.16], [.2, -.23], [.32, -.08], [.28, .12],
-        [.18, .32], [.11, .57], [-.01, .49], [-.08, .22],
+        [.02, -.16],
+        [.2, -.23],
+        [.32, -.08],
+        [.28, .12],
+        [.18, .32],
+        [.11, .57],
+        [-.01, .49],
+        [-.08, .22],
         [-.15, .02],
       ]),
       _landPath([
-        [.28, -.56], [.47, -.68], [.7, -.59], [.87, -.39],
-        [.76, -.19], [.61, -.12], [.54, .08], [.39, -.01],
+        [.28, -.56],
+        [.47, -.68],
+        [.7, -.59],
+        [.87, -.39],
+        [.76, -.19],
+        [.61, -.12],
+        [.54, .08],
+        [.39, -.01],
         [.31, -.23],
       ]),
       _landPath([
-        [.54, .17], [.7, .11], [.82, .29], [.74, .49],
-        [.61, .65], [.48, .46],
+        [.54, .17],
+        [.7, .11],
+        [.82, .29],
+        [.74, .49],
+        [.61, .65],
+        [.48, .46],
       ]),
       _landPath([
-        [-.02, -.82], [.12, -.87], [.2, -.79], [.1, -.72],
+        [-.02, -.82],
+        [.12, -.87],
+        [.2, -.79],
+        [.1, -.72],
         [-.04, -.73],
       ]),
     ];
