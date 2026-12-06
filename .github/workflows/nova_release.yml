@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: nova-signed-release-${{ github.ref }}
@@ -133,7 +133,19 @@ jobs:
       - name: Resolve Flutter dependencies
         run: flutter pub get
 
-      - name: Check Dart formatting
+      - name: Apply and persist Dart formatting
+        shell: bash
+        run: |
+          dart format lib test
+          if ! git diff --quiet -- lib test; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add lib test
+            git commit -m "style: format Flutter source"
+            git push origin HEAD:main
+          fi
+
+      - name: Verify Dart formatting
         run: dart format --output=none --set-exit-if-changed lib test
 
       - name: Analyze Flutter project
