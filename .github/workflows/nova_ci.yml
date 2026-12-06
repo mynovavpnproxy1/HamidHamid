@@ -145,6 +145,14 @@ jobs:
           done
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/nova-release.jks
           keytool -list -keystore android/app/nova-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          keytool -exportcert -keystore android/app/nova-release.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" -file /tmp/nova-release-cert.der >/dev/null 2>&1
+          ACTUAL_KEYSTORE_SHA1="$(openssl x509 -inform DER -in /tmp/nova-release-cert.der -noout -fingerprint -sha1 | sed 's/.*=//' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          EXPECTED_KEYSTORE_SHA1="6ec31845b58003324b84d2dce2b2818d021a4b9c"
+          if [ "$ACTUAL_KEYSTORE_SHA1" != "$EXPECTED_KEYSTORE_SHA1" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 is not the approved NOVA release keystore (SHA-1: $ACTUAL_KEYSTORE_SHA1). Replace that secret with the base64 of the approved nova-release.jks file."
+            exit 1
+          fi
+          echo "Approved NOVA keystore certificate verified: $ACTUAL_KEYSTORE_SHA1"
       - name: Configure Android release signing
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -154,10 +162,12 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          gradle_kts = Path("android/app/build.gradle.kts")
-          gradle_groovy = Path("android/app/build.gradle")
-          if gradle_kts.exists():
-              path = gradle_kts
+          import re
+
+          kts = Path("android/app/build.gradle.kts")
+          groovy = Path("android/app/build.gradle")
+          if kts.exists():
+              path = kts
               text = path.read_text()
               signing = '''
           signingConfigs {
@@ -169,12 +179,24 @@ jobs:
               }
           }
           '''
-              if "signingConfigs {" not in text:
-                  text = text.replace("    buildTypes {", signing + "\n    buildTypes {", 1)
+              if 'create("novaRelease")' not in text:
+                  marker = re.search(r'(?m)^\\s*buildTypes\\s*\\{', text)
+                  if not marker:
+                      raise SystemExit("Could not locate buildTypes block in build.gradle.kts")
+                  text = text[:marker.start()] + signing + "\\n" + text[marker.start():]
+              build_types = re.search(r'\\bbuildTypes\\s*\\{', text)
+              release = re.search(r'\\brelease\\s*\\{', text[build_types.end():]) if build_types else None
+              if not release:
+                  raise SystemExit("Could not locate release build type in build.gradle.kts")
+              release_start = build_types.end() + release.end()
+              # Remove any pre-existing release signing assignment and force the approved key.
+              tail = text[release_start:]
+              tail = re.sub(r'(?m)^\\s*signingConfig\\s*=.*(?:\\n|$)', '', tail)
+              text = text[:release_start] + '\\n            signingConfig = signingConfigs.getByName("novaRelease")' + tail
               if 'signingConfig = signingConfigs.getByName("novaRelease")' not in text:
-                  text = text.replace('        release {', '        release {\n            signingConfig = signingConfigs.getByName("novaRelease")', 1)
-          elif gradle_groovy.exists():
-              path = gradle_groovy
+                  raise SystemExit("NOVA release signing assignment was not applied")
+          elif groovy.exists():
+              path = groovy
               text = path.read_text()
               signing = '''
           signingConfigs {
@@ -186,15 +208,25 @@ jobs:
               }
           }
           '''
-              if "signingConfigs {" not in text:
-                  text = text.replace("    buildTypes {", signing + "\n    buildTypes {", 1)
+              if "novaRelease {" not in text:
+                  marker = re.search(r'(?m)^\\s*buildTypes\\s*\\{', text)
+                  if not marker:
+                      raise SystemExit("Could not locate buildTypes block in build.gradle")
+                  text = text[:marker.start()] + signing + "\\n" + text[marker.start():]
+              build_types = re.search(r'\\bbuildTypes\\s*\\{', text)
+              release = re.search(r'\\brelease\\s*\\{', text[build_types.end():]) if build_types else None
+              if not release:
+                  raise SystemExit("Could not locate release build type in build.gradle")
+              release_start = build_types.end() + release.end()
+              tail = text[release_start:]
+              tail = re.sub(r'(?m)^\\s*signingConfig\\s+.*(?:\\n|$)', '', tail)
+              text = text[:release_start] + '\\n            signingConfig signingConfigs.novaRelease' + tail
               if "signingConfig signingConfigs.novaRelease" not in text:
-                  text = text.replace("        release {", "        release {\n            signingConfig signingConfigs.novaRelease", 1)
+                  raise SystemExit("NOVA release signing assignment was not applied")
           else:
               raise SystemExit("Android app Gradle file not found")
-          if "novaRelease" not in text:
-              raise SystemExit("Could not configure release signing")
           path.write_text(text)
+          print(f"Configured NOVA release signing in {path}")
           PY
       - name: Build signed Android release APK
         env:
