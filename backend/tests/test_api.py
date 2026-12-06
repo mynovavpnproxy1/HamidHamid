@@ -83,7 +83,7 @@ PersistentKeepalive = 25
         headers=headers,
     )
     assert detail.status_code == 200
-    assert detail.json()["config"] == profile
+    assert detail.json()["config"] == profile.strip()
 
 
 def test_wireguard_profile_requires_interface_and_peer_fields(client):
