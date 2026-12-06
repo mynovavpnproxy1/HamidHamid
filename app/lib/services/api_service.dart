@@ -62,15 +62,13 @@ class ApiService {
 
   Future<http.Response> _authorizedGet(String path) async {
     var token = await _clientToken();
-    var response = await _client
-        .get(
-          _uri(path),
-          headers: {
-            'Authorization': 'Bearer $token',
-            'Cache-Control': 'no-store',
-          },
-        )
-        .timeout(const Duration(seconds: 15));
+    var response = await _client.get(
+      _uri(path),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Cache-Control': 'no-store',
+      },
+    ).timeout(const Duration(seconds: 15));
 
     if (response.statusCode == 401) {
       await _storage.clearAccessToken();
@@ -79,26 +77,22 @@ class ApiService {
       } on AuthException catch (error) {
         throw ApiException(error.message, statusCode: error.statusCode);
       }
-      response = await _client
-          .get(
-            _uri(path),
-            headers: {
-              'Authorization': 'Bearer $token',
-              'Cache-Control': 'no-store',
-            },
-          )
-          .timeout(const Duration(seconds: 15));
+      response = await _client.get(
+        _uri(path),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Cache-Control': 'no-store',
+        },
+      ).timeout(const Duration(seconds: 15));
     }
     return response;
   }
 
   Future<List<VpnServer>> fetchServers() async {
-    final response = await _client
-        .get(
-          _uri('/api/v1/servers'),
-          headers: const {'Cache-Control': 'no-store'},
-        )
-        .timeout(const Duration(seconds: 15));
+    final response = await _client.get(
+      _uri('/api/v1/servers'),
+      headers: const {'Cache-Control': 'no-store'},
+    ).timeout(const Duration(seconds: 15));
 
     if (response.statusCode != 200) {
       throw ApiException('Server list unavailable.');
@@ -110,7 +104,8 @@ class ApiService {
     }
 
     final manualServers = (decoded['servers'] as List)
-        .map((item) => VpnServer.fromJson(Map<String, dynamic>.from(item as Map)))
+        .map((item) =>
+            VpnServer.fromJson(Map<String, dynamic>.from(item as Map)))
         .toList(growable: true);
 
     // Vox locations are dynamic and are refreshed from the backend.
@@ -126,12 +121,10 @@ class ApiService {
 
   Future<List<VpnServer>> fetchVoxServers() async {
     // Location metadata is non-sensitive and can be shown before device approval.
-    final response = await _client
-        .get(
-          _uri('/api/v1/vox/locations?protocol=vless'),
-          headers: const {'Cache-Control': 'no-store'},
-        )
-        .timeout(const Duration(seconds: 15));
+    final response = await _client.get(
+      _uri('/api/v1/vox/locations?protocol=vless'),
+      headers: const {'Cache-Control': 'no-store'},
+    ).timeout(const Duration(seconds: 15));
     if (response.statusCode != 200) {
       throw ApiException(
         'Vox locations unavailable (${response.statusCode}).',
@@ -198,7 +191,8 @@ class ApiService {
   }
 
   Future<String> fetchVoxServerConfig(String locationId) async {
-    final path = '/api/v1/vox/config?location=${Uri.encodeQueryComponent(locationId)}&protocol=vless';
+    final path =
+        '/api/v1/vox/config?location=${Uri.encodeQueryComponent(locationId)}&protocol=vless';
     final response = await _authorizedGet(path);
 
     if (response.statusCode == 403) {

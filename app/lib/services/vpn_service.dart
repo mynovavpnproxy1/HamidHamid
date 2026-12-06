@@ -72,7 +72,8 @@ class VpnService {
 
     if (generation != _sessionGeneration || !_sessionStarted) return;
 
-    if (_wireGuardActive || _latestStatus.state.toUpperCase() != 'DISCONNECTED') {
+    if (_wireGuardActive ||
+        _latestStatus.state.toUpperCase() != 'DISCONNECTED') {
       _sessionTimer = Timer(const Duration(seconds: 5), () {
         unawaited(_stopExpiredSession(generation));
       });
@@ -272,12 +273,10 @@ class VpnService {
   Future<void> _verifyDataPlane() async {
     for (var attempt = 0; attempt < 3; attempt++) {
       try {
-        final response = await http
-            .get(
-              Uri.https('api.ipify.org', '/'),
-              headers: const {'Cache-Control': 'no-store'},
-            )
-            .timeout(const Duration(seconds: 7));
+        final response = await http.get(
+          Uri.https('api.ipify.org', '/'),
+          headers: const {'Cache-Control': 'no-store'},
+        ).timeout(const Duration(seconds: 7));
         final address = response.body.trim();
         final octets = address.split('.');
         final validIpv4 = octets.length == 4 &&
