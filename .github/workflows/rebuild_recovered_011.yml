@@ -3,18 +3,18 @@ name: Rebuild recovered NOVA 0.1.1 with release signing
 on:
   push:
     branches:
-      - test/rebuild-healthy-011-126
+      - test/rebuild-healthy-011-127
 
 permissions:
   contents: read
 
 concurrency:
-  group: nova-recovered-011-126
+  group: nova-recovered-011-127
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Build recovered 0.1.1+126 signed APK
+    name: Build recovered 0.1.1+127 signed APK
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -33,6 +33,18 @@ jobs:
           repository: novavpnproxy/HamidHamid
           ref: c9450450e95fc6277e5990b8f265032e936afdce
           path: app
+
+      - name: Check out NOVA timer fix from this build branch
+        uses: actions/checkout@v4
+        with:
+          path: nova-overlay
+
+      - name: Apply NOVA timer fix
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "$GITHUB_WORKSPACE/nova-overlay/app/lib/screens/home_screen.dart"
+          cp "$GITHUB_WORKSPACE/nova-overlay/app/lib/screens/home_screen.dart" lib/screens/home_screen.dart
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -108,7 +120,7 @@ jobs:
           keytool -list -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
           echo "NOVA release keystore and alias validated."
 
-      - name: Set version to 0.1.1+126
+      - name: Set version to 0.1.1+127
         shell: bash
         run: |
           python3 - <<'PY'
@@ -116,7 +128,7 @@ jobs:
           import re
           path = Path("pubspec.yaml")
           source = path.read_text()
-          updated, count = re.subn(r"(?m)^version:\s*.*$", "version: 0.1.1+126", source, count=1)
+          updated, count = re.subn(r"(?m)^version:\s*.*$", "version: 0.1.1+127", source, count=1)
           if count != 1:
               raise SystemExit("Could not update pubspec version.")
           path.write_text(updated)
@@ -162,7 +174,7 @@ jobs:
       - name: Verify recovered source version and endpoint
         shell: bash
         run: |
-          grep -Fx 'version: 0.1.1+126' pubspec.yaml
+          grep -Fx 'version: 0.1.1+127' pubspec.yaml
           test "$API_BASE_URL" = "https://nova-vpn-clinet-db.onrender.com"
 
       - name: Build signed Android release APK
@@ -182,7 +194,7 @@ jobs:
           printf '%s\n' "$BADGING" | grep -F "package: name='com.novavpn.app'"
           printf '%s\n' "$BADGING" | grep -F "versionName='0.1.1'"
           VERSION_CODE="$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p")"
-          test "$VERSION_CODE" = "126"
+          test "$VERSION_CODE" = "127"
           "$APKSIGNER" verify --verbose "$APK"
           ACTUAL_SHA1="$("$APKSIGNER" verify --print-certs "$APK" | sed -n 's/.*certificate SHA-1 digest: //p' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           EXPECTED_SHA1="6ec31845b58003324b84d2dce2b2818d021a4b9c"
@@ -190,12 +202,12 @@ jobs:
             echo "::error::NOVA certificate mismatch: $ACTUAL_SHA1"
             exit 1
           fi
-          echo "Verified com.novavpn.app versionName 0.1.1 versionCode 126 with NOVA release certificate."
+          echo "Verified com.novavpn.app versionName 0.1.1 versionCode 127 with NOVA release certificate."
 
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: nova-recovered-0.1.1-126-signed
+          name: nova-recovered-0.1.1-127-signed
           path: app/app/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
