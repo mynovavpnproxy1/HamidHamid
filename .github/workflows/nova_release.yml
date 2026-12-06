@@ -4,9 +4,6 @@ on:
   push:
     branches:
       - main
-    paths:
-      - "app/**"
-      - ".github/workflows/nova_release.yml"
   workflow_dispatch:
 
 permissions:
