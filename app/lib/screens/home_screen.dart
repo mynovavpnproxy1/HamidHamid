@@ -32,7 +32,10 @@ class _HomeScreenState extends State<HomeScreen>
   VpnServer? _preferredServer;
   String _language = 'fa';
   bool _lightTheme = false;
-  String _duration = '00:00:00';
+  String _duration = '120:00';
+  static const Duration _autoDisconnectLimit = Duration(hours: 2);
+  DateTime? _sessionStartedAt;
+  Timer? _countdownTimer;
   int _uploadSpeed = 0;
   int _downloadSpeed = 0;
   int _uploadedBytes = 0;
@@ -67,9 +70,41 @@ class _HomeScreenState extends State<HomeScreen>
     _onEngineStatus(_vpn.currentStatus);
   }
 
+
+  void _startCountdown() {
+    if (_sessionStartedAt != null) return;
+    _sessionStartedAt = DateTime.now();
+    _updateCountdown();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      _updateCountdown();
+    });
+  }
+
+  void _updateCountdown() {
+    if (!mounted || _sessionStartedAt == null) return;
+    final remaining =
+        _autoDisconnectLimit - DateTime.now().difference(_sessionStartedAt!);
+    final seconds = remaining.isNegative ? 0 : remaining.inSeconds;
+    final minutesText = (seconds ~/ 60).toString().padLeft(2, '0');
+    final secondsText = (seconds % 60).toString().padLeft(2, '0');
+    final value = '$minutesText:$secondsText';
+    if (_duration != value) {
+      setState(() => _duration = value);
+    }
+  }
+
+  void _resetCountdown() {
+    _countdownTimer?.cancel();
+    _countdownTimer = null;
+    _sessionStartedAt = null;
+    _duration = '120:00';
+  }
+
   void _onEngineStatus(V2RayStatus status) {
     if (!mounted) return;
     final nativeConnected = status.state.toUpperCase() == 'CONNECTED';
+    if (nativeConnected) _startCountdown();
+    if (status.state.toUpperCase() == 'DISCONNECTED') _resetCountdown();
     setState(() {
       _uploadSpeed = status.uploadSpeed;
       _downloadSpeed = status.downloadSpeed;
@@ -85,7 +120,7 @@ class _HomeScreenState extends State<HomeScreen>
             _message =
                 _fa ? 'در حال بررسی عبور ترافیک…' : 'Verifying VPN traffic…';
           }
-          _duration = status.duration;
+          // The UI shows the remaining two-hour session allowance, not elapsed time.
           break;
         case 'CONNECTING':
           if (_connection != _ConnectionUi.connected &&
@@ -99,7 +134,7 @@ class _HomeScreenState extends State<HomeScreen>
         case 'DISCONNECTED':
           if (!_failoverRunning || _connection == _ConnectionUi.disconnecting) {
             _connection = _ConnectionUi.disconnected;
-            _duration = '00:00:00';
+            _duration = '120:00';
             _uploadSpeed = 0;
             _downloadSpeed = 0;
             _uploadedBytes = 0;
@@ -190,6 +225,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   @override
   void dispose() {
+    _countdownTimer?.cancel();
     _pulseController.dispose();
     _statusSubscription?.cancel();
     _api.close();
@@ -246,7 +282,7 @@ class _HomeScreenState extends State<HomeScreen>
         setState(() {
           _connection = _ConnectionUi.disconnected;
           _activeServer = null;
-          _duration = '00:00:00';
+          _resetCountdown();
         });
       }
     } catch (_) {
