@@ -74,7 +74,7 @@ jobs:
 
       - name: Decode and validate NOVA release keystore
         env:
-          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/nova-release.jks
+          ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/nova-release.jks
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         shell: bash
         run: |
@@ -91,7 +91,7 @@ jobs:
       - name: Configure Gradle to use the NOVA release key
         shell: bash
         env:
-          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/nova-release.jks
+          ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/nova-release.jks
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -185,7 +185,7 @@ jobs:
 
       - name: Build signed Android release APK
         env:
-          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/nova-release.jks
+          ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/nova-release.jks
         run: flutter build apk --release --dart-define=API_BASE_URL="$API_BASE_URL"
 
       - name: Verify package, version, and release certificate
