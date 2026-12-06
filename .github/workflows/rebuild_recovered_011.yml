@@ -45,8 +45,10 @@ jobs:
           set -euo pipefail
           test -f "$GITHUB_WORKSPACE/nova-overlay/app/lib/screens/home_screen.dart"
           test -f "$GITHUB_WORKSPACE/nova-overlay/app/lib/screens/settings_screen.dart"
+          test -f "$GITHUB_WORKSPACE/nova-overlay/app/lib/screens/splash_screen.dart"
           cp "$GITHUB_WORKSPACE/nova-overlay/app/lib/screens/home_screen.dart" lib/screens/home_screen.dart
           cp "$GITHUB_WORKSPACE/nova-overlay/app/lib/screens/settings_screen.dart" lib/screens/settings_screen.dart
+          cp "$GITHUB_WORKSPACE/nova-overlay/app/lib/screens/splash_screen.dart" lib/screens/splash_screen.dart
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -69,6 +71,8 @@ jobs:
           test -f lib/main.dart
           test -f lib/app.dart
           test -f lib/screens/splash_screen.dart
+          grep -Fq "assets/brand/nova_logo_new.jpg" lib/screens/splash_screen.dart
+          grep -Fq "JEYRAN GROUP" lib/screens/splash_screen.dart
           test -f lib/screens/home_screen.dart
           test -f assets/brand/nova_logo_new.jpg
           grep -Fq 'home: const SplashScreen()' lib/app.dart
