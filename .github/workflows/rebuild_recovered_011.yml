@@ -3,7 +3,7 @@ name: Rebuild recovered NOVA 0.1.1 with release signing
 on:
   push:
     branches:
-      - test/rebuild-healthy-011-127
+      - test/rebuild-healthy-011-126
 
 permissions:
   contents: read
@@ -39,12 +39,14 @@ jobs:
         with:
           path: nova-overlay
 
-      - name: Apply NOVA timer fix
+      - name: Apply NOVA settings and timer updates
         shell: bash
         run: |
           set -euo pipefail
           test -f "$GITHUB_WORKSPACE/nova-overlay/app/lib/screens/home_screen.dart"
+          test -f "$GITHUB_WORKSPACE/nova-overlay/app/lib/screens/settings_screen.dart"
           cp "$GITHUB_WORKSPACE/nova-overlay/app/lib/screens/home_screen.dart" lib/screens/home_screen.dart
+          cp "$GITHUB_WORKSPACE/nova-overlay/app/lib/screens/settings_screen.dart" lib/screens/settings_screen.dart
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -175,6 +177,7 @@ jobs:
         shell: bash
         run: |
           grep -Fx 'version: 0.1.1+127' pubspec.yaml
+          grep -Fq 'novavpn.contact@proton.me' lib/screens/settings_screen.dart
           test "$API_BASE_URL" = "https://nova-vpn-clinet-db.onrender.com"
 
       - name: Build signed Android release APK
