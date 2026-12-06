@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: app
+        working-directory: app/app
     env:
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -46,12 +46,27 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Verify the actual NOVA Flutter project was checked out
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f pubspec.yaml
+          grep -Fx 'name: nova_vpn_app' pubspec.yaml
+          test -f lib/main.dart
+          test -f lib/app.dart
+          test -f lib/screens/splash_screen.dart
+          test -f lib/screens/home_screen.dart
+          test -f assets/brand/nova_logo_new.jpg
+          grep -Fq 'home: const SplashScreen()' lib/app.dart
+          echo "Verified NOVA source tree; refusing to build a Flutter template."
+
       - name: Generate Android platform files when absent
         shell: bash
         run: |
           if [ ! -d android ]; then
             flutter create --platforms=android --org=com.novavpn --project-name=app --no-pub .
           fi
+          test -f android/app/build.gradle.kts || test -f android/app/build.gradle
 
       - name: Set Android minimum SDK for WireGuard
         shell: bash
@@ -159,6 +174,8 @@ jobs:
           set -euo pipefail
           APK="build/app/outputs/flutter-apk/app-release.apk"
           test -s "$APK"
+          unzip -l "$APK" | grep -F 'assets/flutter_assets/assets/brand/nova_logo_new.jpg'
+          unzip -l "$APK" | grep -F 'assets/flutter_assets/AssetManifest.bin'
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           BADGING="$("$AAPT" dump badging "$APK")"
@@ -179,6 +196,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nova-recovered-0.1.1-126-signed
-          path: app/build/app/outputs/flutter-apk/app-release.apk
+          path: app/app/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
