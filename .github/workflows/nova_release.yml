@@ -74,7 +74,7 @@ jobs:
             echo "::error::Missing V2RAY_REPO_TOKEN in this repository's Actions secrets."
             exit 1
           fi
-          git config --global url."https://x-access-token:${V2RAY_REPO_TOKEN}@github.com/".insteadOf "https://github.com/"
+          git config --global url."https://x-access-token:\${V2RAY_REPO_TOKEN}@github.com/".insteadOf "https://github.com/"
 
       - name: Decode and validate NOVA release keystore
         env:
@@ -103,7 +103,7 @@ jobs:
               raise SystemExit("Android Kotlin Gradle file is missing.")
 
           source = path.read_text()
-          if 'android {\n' not in source:
+          if "android {\n" not in source:
               raise SystemExit("Could not locate the Android Gradle block.")
 
           signing = '''android {
@@ -118,7 +118,7 @@ jobs:
           '''
           source = source.replace("android {\n", signing, 1)
           source, count = re.subn(
-              r'(?m)^(\s*)signingConfig = signingConfigs\.getByName\("debug"\)\s*,
+              r'(?m)^(\s*)signingConfig = signingConfigs\.getByName\("debug"\)\s*$',
               r'\1signingConfig = signingConfigs.getByName("release")',
               source,
               count=1,
@@ -188,96 +188,6 @@ jobs:
           BADGING="$("$AAPT" dump badging "$APK")"
           printf '%s\n' "$BADGING" | grep -F "package: name='com.novavpn.app'"
           VERSION_CODE="$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p")"
-          if [ -z "$VERSION_CODE" ] || [ "$VERSION_CODE" -lt 125 ]; then
-            echo "::error::APK versionCode is missing or lower than 125."
-            exit 1
-          fi
-          "$APKSIGNER" verify --verbose "$APK"
-          ACTUAL_SHA1="$("$APKSIGNER" verify --print-certs "$APK" | sed -n 's/.*certificate SHA-1 digest: //p' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          EXPECTED_SHA1="6ec31845b58003324b84d2dce2b2818d021a4b9c"
-          if [ "$ACTUAL_SHA1" != "$EXPECTED_SHA1" ]; then
-            echo "::error::Release certificate mismatch. Actual SHA-1: $ACTUAL_SHA1"
-            exit 1
-          fi
-          echo "Verified com.novavpn.app versionCode $VERSION_CODE with the NOVA release certificate."
-
-      - name: Upload signed release APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: nova-vpn-signed-release-0.1.2-125
-          path: app/build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
-          retention-days: 14
-,
-              r'\\1signingConfig = signingConfigs.getByName("release")',
-              source,
-              count=1,
-          )
-          if count != 1:
-              raise SystemExit("Release build type was not found; refusing to build with debug signing.")
-          path.write_text(source)
-          PY
-
-      - name: Resolve Flutter dependencies
-        run: flutter pub get
-
-      - name: Check Dart formatting
-        run: dart format --output=none --set-exit-if-changed lib test
-
-      - name: Analyze Flutter project
-        run: flutter analyze --no-fatal-infos
-
-      - name: Run Flutter tests
-        shell: bash
-        run: |
-          if [ -d test ] && find test -type f -name '*_test.dart' -print -quit | grep -q .; then
-            flutter test
-          else
-            echo "No Dart test files are present; skipping Flutter test runner."
-          fi
-
-      - name: Run native Xray plugin unit tests
-        run: |
-          cd android
-          ./gradlew :flutter_v2ray_client:testDebugUnitTest
-
-      - name: Validate release version and API endpoint
-        shell: bash
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
-          pubspec = Path("pubspec.yaml").read_text()
-          match = re.search(r"(?m)^version:\\s*[^+]+\\+(\\d+)\\s*$", pubspec)
-          if not match:
-              raise SystemExit("Could not read Android versionCode from pubspec.yaml.")
-          version_code = int(match.group(1))
-          if version_code < 125:
-              raise SystemExit(f"versionCode {version_code} is too low; expected at least 125.")
-          print(f"Release versionCode: {version_code}")
-          PY
-          case "$API_BASE_URL" in
-            https://nova-vpn-db.onrender.com) echo "API endpoint validated." ;;
-            *) echo "::error::Unexpected API_BASE_URL."; exit 1 ;;
-          esac
-
-      - name: Build signed Android release APK
-        run: flutter build apk --release --dart-define=API_BASE_URL="$API_BASE_URL"
-
-      - name: Verify package, version, and release certificate
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK="build/app/outputs/flutter-apk/app-release.apk"
-          test -s "$APK"
-          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
-          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
-          test -x "$AAPT"
-          test -x "$APKSIGNER"
-          BADGING="$("$AAPT" dump badging "$APK")"
-          printf '%s\n' "$BADGING" | grep -F "package: name='com.novavpn.app'"
-          VERSION_CODE="$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionCode='\\([^']*\\)'.*/\\1/p")"
           if [ -z "$VERSION_CODE" ] || [ "$VERSION_CODE" -lt 125 ]; then
             echo "::error::APK versionCode is missing or lower than 125."
             exit 1
