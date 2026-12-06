@@ -1099,8 +1099,6 @@ class _EarthGlobePainter extends CustomPainter {
         ).createShader(Rect.fromCircle(center: center, radius: radius)),
     );
 
-    final sx = size.width / 218;
-    final sy = size.height / 218;
     canvas.save();
     canvas.translate(center.dx - radius, center.dy - radius);
     canvas.scale((radius * 2) / 200);
