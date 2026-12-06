@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../services/storage_service.dart';
 
@@ -87,6 +88,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         dense: true,
       );
+
+  Future<void> _copyContactEmail() async {
+    await Clipboard.setData(
+      const ClipboardData(text: 'novavpn.contact@proton.me'),
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(_fa ? 'آدرس ایمیل کپی شد' : 'Email address copied'),
+      ),
+    );
+  }
 
   Future<void> _changeTheme(bool value) async {
     await _storage.writeLightTheme(value);
@@ -270,12 +283,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       color: _lightTheme
                           ? const Color(0xFFD8E3F0)
                           : const Color(0xFF2B2933)),
-                  _comingSoonRow(
-                    icon: Icons.mail_outline_rounded,
-                    title: _fa ? 'تماس با ما' : 'Contact us',
-                    subtitle: _fa
-                        ? 'راه ارتباطی رسمی هنوز ثبت نشده است'
-                        : 'An official contact channel has not been configured',
+                  ListTile(
+                    leading: const Icon(Icons.mail_outline_rounded,
+                        color: Color(0xFF7EA6FF), size: 20),
+                    title: Text(
+                      _fa ? 'تماس با ما' : 'Contact us',
+                      style: TextStyle(
+                        color: _lightTheme
+                            ? const Color(0xFF263B59)
+                            : const Color(0xFFE0DFE7),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'novavpn.contact@proton.me',
+                      style: TextStyle(
+                        color: Color(0xFF7EA6FF),
+                        fontSize: 11,
+                      ),
+                    ),
+                    trailing: IconButton(
+                      tooltip: _fa ? 'کپی ایمیل' : 'Copy email',
+                      onPressed: _copyContactEmail,
+                      icon: const Icon(Icons.copy_rounded,
+                          color: Color(0xFF7EA6FF), size: 18),
+                    ),
+                    onTap: _copyContactEmail,
+                    dense: true,
                   ),
                   Divider(
                       height: 1,
