@@ -32,7 +32,7 @@ class _HomeScreenState extends State<HomeScreen>
   VpnServer? _preferredServer;
   String _language = 'fa';
   bool _lightTheme = false;
-  String _duration = '120:00';
+  String _duration = '00:00';
   static const Duration _autoDisconnectLimit = Duration(hours: 2);
   DateTime? _sessionStartedAt;
   Timer? _countdownTimer;
@@ -97,7 +97,7 @@ class _HomeScreenState extends State<HomeScreen>
     _countdownTimer?.cancel();
     _countdownTimer = null;
     _sessionStartedAt = null;
-    _duration = '120:00';
+    _duration = '00:00';
   }
 
   void _onEngineStatus(V2RayStatus status) {
