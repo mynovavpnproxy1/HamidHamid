@@ -167,24 +167,26 @@ class _NovaShieldClipper extends CustomClipper<Path> {
     // Follow the full outer silhouette with a small safety margin so that
     // neither the shield shoulders nor its lower tip can be clipped.
     return Path()
+      // Star tip and the complete outer shield contour. The path follows
+      // the shield itself, not the rectangular glow/background in the JPG.
       ..moveTo(size.width * .765, size.height * .005)
-      ..lineTo(size.width * .855, size.height * .175)
-      ..lineTo(size.width * .99, size.height * .225)
-      ..lineTo(size.width * .975, size.height * .545)
+      ..lineTo(size.width * .855, size.height * .195)
+      ..lineTo(size.width * .975, size.height * .245)
+      ..lineTo(size.width * .955, size.height * .555)
       ..quadraticBezierTo(
-        size.width * .925,
-        size.height * .79,
+        size.width * .91,
+        size.height * .805,
         size.width * .50,
-        size.height * .995,
+        size.height * .985,
       )
       ..quadraticBezierTo(
-        size.width * .075,
-        size.height * .79,
-        size.width * .025,
-        size.height * .545,
+        size.width * .09,
+        size.height * .805,
+        size.width * .045,
+        size.height * .555,
       )
-      ..lineTo(size.width * .01, size.height * .225)
-      ..lineTo(size.width * .675, size.height * .175)
+      ..lineTo(size.width * .025, size.height * .245)
+      ..lineTo(size.width * .675, size.height * .195)
       ..close();
   }
 
