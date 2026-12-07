@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build recovered 0.1.1+127 signed APK
+    name: Build recovered 0.1.1+128 signed APK
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -126,7 +126,7 @@ jobs:
           keytool -list -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
           echo "NOVA release keystore and alias validated."
 
-      - name: Set version to 0.1.1+127
+      - name: Set version to 0.1.1+128
         shell: bash
         run: |
           python3 - <<'PY'
@@ -134,7 +134,7 @@ jobs:
           import re
           path = Path("pubspec.yaml")
           source = path.read_text()
-          updated, count = re.subn(r"(?m)^version:\s*.*$", "version: 0.1.1+127", source, count=1)
+          updated, count = re.subn(r"(?m)^version:\s*.*$", "version: 0.1.1+128", source, count=1)
           if count != 1:
               raise SystemExit("Could not update pubspec version.")
           path.write_text(updated)
@@ -180,7 +180,7 @@ jobs:
       - name: Verify recovered source version and endpoint
         shell: bash
         run: |
-          grep -Fx 'version: 0.1.1+127' pubspec.yaml
+          grep -Fx 'version: 0.1.1+128' pubspec.yaml
           grep -Fq 'novavpn.contact@proton.me' lib/screens/settings_screen.dart
           test "$API_BASE_URL" = "https://nova-vpn-clinet-db.onrender.com"
 
@@ -201,7 +201,7 @@ jobs:
           printf '%s\n' "$BADGING" | grep -F "package: name='com.novavpn.app'"
           printf '%s\n' "$BADGING" | grep -F "versionName='0.1.1'"
           VERSION_CODE="$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p")"
-          test "$VERSION_CODE" = "127"
+          test "$VERSION_CODE" = "128"
           "$APKSIGNER" verify --verbose "$APK"
           ACTUAL_SHA1="$("$APKSIGNER" verify --print-certs "$APK" | sed -n 's/.*certificate SHA-1 digest: //p' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           EXPECTED_SHA1="6ec31845b58003324b84d2dce2b2818d021a4b9c"
@@ -214,7 +214,7 @@ jobs:
       - name: Upload signed APK
         uses: actions/upload-artifact@v4
         with:
-          name: nova-recovered-0.1.1-127-signed
+          name: nova-recovered-0.1.1-128-signed
           path: app/app/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
