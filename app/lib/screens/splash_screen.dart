@@ -79,9 +79,9 @@ class _SplashScreenState extends State<SplashScreen>
                         clipper: _NovaShieldClipper(),
                         child: Image.asset(
                           'assets/brand/nova_logo_new.jpg',
-                          width: 206,
-                          height: 206,
-                          fit: BoxFit.cover,
+                          width: 250,
+                          height: 250,
+                          fit: BoxFit.contain,
                           errorBuilder: (_, __, ___) => const Icon(
                             Icons.shield_outlined,
                             size: 164,
@@ -164,27 +164,28 @@ class _SplashScreenState extends State<SplashScreen>
 class _NovaShieldClipper extends CustomClipper<Path> {
   @override
   Path getClip(Size size) {
-    final path = Path()
-      ..moveTo(size.width * .76, size.height * .015)
-      ..lineTo(size.width * .83, size.height * .145)
-      ..lineTo(size.width * .96, size.height * .18)
-      ..lineTo(size.width * .94, size.height * .49)
+    // Follow the full outer silhouette with a small safety margin so that
+    // neither the shield shoulders nor its lower tip can be clipped.
+    return Path()
+      ..moveTo(size.width * .765, size.height * .005)
+      ..lineTo(size.width * .855, size.height * .175)
+      ..lineTo(size.width * .99, size.height * .225)
+      ..lineTo(size.width * .975, size.height * .545)
       ..quadraticBezierTo(
-        size.width * .91,
-        size.height * .72,
+        size.width * .925,
+        size.height * .79,
         size.width * .50,
-        size.height * .975,
+        size.height * .995,
       )
       ..quadraticBezierTo(
-        size.width * .09,
-        size.height * .72,
-        size.width * .06,
-        size.height * .49,
+        size.width * .075,
+        size.height * .79,
+        size.width * .025,
+        size.height * .545,
       )
-      ..lineTo(size.width * .04, size.height * .18)
-      ..lineTo(size.width * .66, size.height * .145)
+      ..lineTo(size.width * .01, size.height * .225)
+      ..lineTo(size.width * .675, size.height * .175)
       ..close();
-    return path;
   }
 
   @override
