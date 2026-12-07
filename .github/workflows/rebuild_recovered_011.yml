@@ -98,6 +98,39 @@ jobs:
             exit 1
           fi
 
+      - name: Set NOVA VPN launcher name and icon
+        shell: bash
+        run: |
+          set -euo pipefail
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          test -f "$MANIFEST"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          s, count = re.subn(r'android:label="[^"]+"', 'android:label="NOVA VPN"', s, count=1)
+          if count != 1:
+              raise SystemExit("Could not set Android launcher label.")
+          s, count = re.subn(r'android:icon="@mipmap/[^"]+"', 'android:icon="@mipmap/nova_launcher"', s, count=1)
+          if count != 1:
+              raise SystemExit("Could not set NOVA launcher icon resource.")
+          p.write_text(s)
+          PY
+          command -v convert >/dev/null
+          SOURCE="assets/brand/nova_logo_new.jpg"
+          test -s "$SOURCE"
+          for spec in "mdpi 48" "hdpi 72" "xhdpi 96" "xxhdpi 144" "xxxhdpi 192"; do
+            set -- $spec
+            density="$1"
+            pixels="$2"
+            dir="android/app/src/main/res/mipmap-$density"
+            mkdir -p "$dir"
+            convert "$SOURCE" -resize "${pixels}x${pixels}" -gravity center \
+              -background "#091321" -extent "${pixels}x${pixels}" "$dir/nova_launcher.png"
+          done
+          echo "Launcher label and NOVA shield icon configured."
+
       - name: Configure Git authentication for Xray dependency
         env:
           V2RAY_REPO_TOKEN: ${{ secrets.V2RAY_REPO_TOKEN }}
