@@ -220,3 +220,5 @@ jobs:
           retention-days: 14
 
 # Build requested by repository owner; source remains unchanged.
+
+# Trigger signed NOVA build for the two requested screen fixes.
