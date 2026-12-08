@@ -74,7 +74,7 @@ class _SplashScreenState extends State<SplashScreen>
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Image.asset(
-                        'assets/brand/nova_logo_dark.jpg',
+                        'assets/brand/nova_splash_logo.png',
                         width: 280,
                         height: 280,
                         fit: BoxFit.contain,
