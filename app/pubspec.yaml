@@ -29,4 +29,5 @@ flutter:
   assets:
     - assets/brand/nova_logo_dark.jpg
     - assets/brand/nova_logo_new.jpg
+    - assets/brand/nova_connect_animation.gif
 # Release builds are signed and certificate-verified by nova_release.yml.
