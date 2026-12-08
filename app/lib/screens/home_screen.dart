@@ -500,27 +500,27 @@ class _HomeScreenState extends State<HomeScreen>
                 ],
               ),
               const Spacer(),
-              AnimatedRotation(
-                turns: _busy ? 1 : 0,
-                duration: const Duration(seconds: 3),
-                curve: Curves.easeInOut,
-                child: Container(
-                  width: 206,
-                  height: 206,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border:
-                        Border.all(color: const Color(0xFF254A88), width: 1.4),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF2D70FF).withValues(alpha: .14),
-                        blurRadius: 34,
-                        spreadRadius: 6,
-                      ),
-                    ],
-                  ),
-                  child: ClipOval(
-                    child: Image.asset(
+              Container(
+                width: 206,
+                height: 206,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: const Color(0xFF254A88), width: 1.4),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF2D70FF).withValues(alpha: .14),
+                      blurRadius: 34,
+                      spreadRadius: 6,
+                    ),
+                  ],
+                ),
+                child: ClipOval(
+                  child: Image.asset(
+                    'assets/brand/nova_connect_animation.gif',
+                    width: 206,
+                    height: 206,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Image.asset(
                       _lightTheme
                           ? 'assets/brand/nova_logo_new.jpg'
                           : 'assets/brand/nova_logo_dark.jpg',
@@ -1009,8 +1009,8 @@ class _ConnectionMetric extends StatelessWidget {
           Icon(icon, size: 18, color: const Color(0xFF69A0FF)),
           const SizedBox(height: 5),
           Text(value,
-              style:
-                  const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+              style: const TextStyle(
+                  fontSize: 12, fontWeight: FontWeight.w600)),
           const SizedBox(height: 3),
           Text(label,
               style: const TextStyle(fontSize: 11, color: Colors.white54)),
