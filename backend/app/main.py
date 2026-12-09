@@ -3,17 +3,23 @@ from __future__ import annotations
 from .Profile_delivery import install_profile_delivery
 from .vox_client import install_vox_routes
 
+import base64
 import hmac
+import ipaddress
 import json
 import os
 import re
 import secrets
 import sqlite3
+import socket
 import time
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator, Mapping
+from urllib.parse import unquote, urlsplit
+
+import httpx
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
 from fastapi.responses import FileResponse
@@ -272,6 +278,94 @@ class AnnouncementInput(BaseModel):
         return value
 
 
+
+class SubscriptionImportInput(BaseModel):
+    url: str = Field(min_length=12, max_length=2048)
+    enabled: bool = True
+
+    @field_validator("url")
+    @classmethod
+    def subscription_url_must_be_https(cls, value: str) -> str:
+        value = value.strip()
+        parsed = urlsplit(value)
+        if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
+            raise ValueError("Subscription URL must be a valid HTTPS URL without embedded credentials")
+        return value
+
+
+def fetch_subscription_text(url: str) -> str:
+    """Fetch a bounded text subscription from a public HTTPS host; never follow redirects."""
+    parsed = urlsplit(url)
+    host = parsed.hostname or ""
+    try:
+        resolved = socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        raise HTTPException(status_code=502, detail="Subscription host could not be resolved") from exc
+    addresses = {item[4][0] for item in resolved}
+    if not addresses or any(not ipaddress.ip_address(address).is_global for address in addresses):
+        raise HTTPException(status_code=400, detail="Subscription host must resolve only to public IP addresses")
+    try:
+        with httpx.Client(timeout=12.0, follow_redirects=False, trust_env=False) as client:
+            with client.stream("GET", url, headers={"Accept": "text/plain, */*"}) as response:
+                if 300 <= response.status_code < 400:
+                    raise HTTPException(status_code=400, detail="Subscription redirects are not accepted; use its final HTTPS URL")
+                response.raise_for_status()
+                chunks: list[bytes] = []
+                size = 0
+                for chunk in response.iter_bytes():
+                    size += len(chunk)
+                    if size > 1_000_000:
+                        raise HTTPException(status_code=413, detail="Subscription is larger than the 1 MB import limit")
+                    chunks.append(chunk)
+        return b"".join(chunks).decode("utf-8-sig").strip()
+    except HTTPException:
+        raise
+    except (httpx.HTTPError, UnicodeDecodeError) as exc:
+        raise HTTPException(status_code=502, detail="Could not read the subscription as UTF-8 text") from exc
+
+
+def decode_subscription_text(raw: str) -> str:
+    text = raw.strip()
+    known_prefixes = ("vless://", "vmess://", "trojan://", "ss://", "shadowsocks://")
+    if any(line.strip().lower().startswith(known_prefixes) for line in text.splitlines()):
+        return text
+    compact = re.sub(r"\\s+", "", text)
+    if not compact or len(compact) > 1_400_000:
+        return text
+    try:
+        decoded = base64.urlsafe_b64decode(compact + "=" * (-len(compact) % 4)).decode("utf-8-sig").strip()
+    except (ValueError, UnicodeDecodeError):
+        return text
+    if any(line.strip().lower().startswith(known_prefixes) for line in decoded.splitlines()):
+        return decoded
+    return text
+
+
+def subscription_profiles(raw: str) -> tuple[list[tuple[str, str]], int]:
+    text = decode_subscription_text(raw)
+    schemes = {
+        "vless": "VLESS",
+        "vmess": "VMESS",
+        "trojan": "TROJAN",
+        "ss": "SHADOWSOCKS",
+        "shadowsocks": "SHADOWSOCKS",
+    }
+    profiles: list[tuple[str, str]] = []
+    invalid = 0
+    for line in text.splitlines():
+        config = line.strip().lstrip("\\ufeff")
+        if not config or config.startswith(("#", ";")):
+            continue
+        scheme, separator, _ = config.partition("://")
+        protocol = schemes.get(scheme.lower()) if separator else None
+        if not protocol or len(config) > 200_000:
+            invalid += 1
+            continue
+        profiles.append((protocol, config))
+    return profiles, invalid
+
+
+
 def admin_claims(authorization: str | None = Header(default=None)) -> dict:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Admin authentication required")
@@ -391,6 +485,56 @@ def create_server(payload: ServerInput, _: dict = Depends(admin_claims)) -> dict
              payload.config, utc_now()))
         row = conn.execute("SELECT * FROM servers WHERE id = ?", (server_id,)).fetchone()
     return admin_server(row)
+
+
+@app.post("/api/v1/admin/subscriptions/import")
+def import_subscription(payload: SubscriptionImportInput, _: dict = Depends(admin_claims)) -> dict:
+    raw = fetch_subscription_text(payload.url)
+    profiles, invalid_lines = subscription_profiles(raw)
+    if not profiles:
+        raise HTTPException(status_code=422, detail="No supported VLESS, VMess, Trojan or Shadowsocks profiles were found")
+    if len(profiles) > 500:
+        raise HTTPException(status_code=413, detail="Subscription contains more than 500 profiles")
+
+    imported: list[dict[str, str]] = []
+    duplicates = 0
+    with database() as conn:
+        existing_rows = conn.execute("SELECT config FROM servers").fetchall()
+        known = {row["config"] for row in existing_rows}
+        for protocol, config in profiles:
+            if config in known:
+                duplicates += 1
+                continue
+            fragment = urlsplit(config).fragment
+            display_name = unquote(fragment).strip() if fragment else ""
+            if not display_name and protocol == "VMESS":
+                try:
+                    encoded = config.split("://", 1)[1]
+                    decoded = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
+                    metadata = json.loads(decoded.decode("utf-8"))
+                    display_name = str(metadata.get("ps") or "").strip()
+                except (ValueError, UnicodeDecodeError, json.JSONDecodeError, AttributeError):
+                    display_name = ""
+            if not display_name:
+                display_name = protocol.title()
+            display_name = re.sub(r"[\\x00-\\x1f\\x7f]", "", display_name).strip()[:80] or protocol.title()
+            server_id = secrets.token_urlsafe(12)
+            conn.execute(
+                """INSERT INTO servers
+                (id, name, protocol, country_code, country_name_fa, country_name_en,
+                 location_name_fa, location_name_en, location_verified, enabled, config, updated_at)
+                VALUES (?, ?, ?, NULL, NULL, NULL, NULL, NULL, 0, ?, ?, ?)""",
+                (server_id, display_name, protocol, int(payload.enabled), config, utc_now()),
+            )
+            known.add(config)
+            imported.append({"id": server_id, "name": display_name, "protocol": protocol})
+    return {
+        "imported_count": len(imported),
+        "duplicate_count": duplicates,
+        "invalid_line_count": invalid_lines,
+        "enabled": payload.enabled,
+        "servers": imported,
+    }
 
 
 @app.get("/api/v1/admin/servers/{server_id}")
