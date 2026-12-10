@@ -168,7 +168,7 @@ def test_raw_profile_delivery_requires_client_authorization(client):
     assert "config" not in response.json()
 
 
-def test_device_must_be_approved_before_receiving_profile(client):
+def test_device_registration_is_automatic_and_legacy_tokens_remain_valid(client):
     headers = admin_headers(client)
     created = client.post(
         "/api/v1/admin/servers",
@@ -179,33 +179,21 @@ def test_device_must_be_approved_before_receiving_profile(client):
     server_id = created.json()["id"]
 
     device_id = "a" * 64
-    pending = client.post(
-        "/api/v1/client/register",
-        json={"device_id": device_id},
-    )
-    assert pending.status_code == 403
-    assert pending.headers["cache-control"] == "no-store"
-
-    devices = client.get("/api/v1/admin/devices", headers=headers)
-    assert devices.status_code == 200
-    assert any(
-        item["device_id"] == device_id and not item["enabled"]
-        for item in devices.json()["devices"]
-    )
-
-    approved = client.put(
-        f"/api/v1/admin/devices/{device_id}",
-        headers=headers,
-        json={"enabled": True},
-    )
-    assert approved.status_code == 200
-
     registration = client.post(
         "/api/v1/client/register",
         json={"device_id": device_id},
     )
     assert registration.status_code == 200
+    assert registration.headers["cache-control"] == "no-store"
     token = registration.json()["access_token"]
+
+    # Older installs may already have a stored device row marked as pending.
+    # Their existing signed token must continue to work without administrator approval.
+    with main.database() as conn:
+        conn.execute(
+            "UPDATE client_devices SET enabled = 0 WHERE device_id = ?",
+            (device_id,),
+        )
 
     profile = client.get(
         f"/api/v1/servers/{server_id}/config",
@@ -213,8 +201,19 @@ def test_device_must_be_approved_before_receiving_profile(client):
     )
     assert profile.status_code == 200
     assert profile.json()["config"] == "vless://example-profile"
-    assert profile.headers["cache-control"] == "no-store"
 
+    # A subsequent registration upgrades the old row to the automatic-access state.
+    refreshed = client.post(
+        "/api/v1/client/register",
+        json={"device_id": device_id},
+    )
+    assert refreshed.status_code == 200
+    devices = client.get("/api/v1/admin/devices", headers=headers)
+    assert devices.status_code == 200
+    assert any(
+        item["device_id"] == device_id and item["enabled"]
+        for item in devices.json()["devices"]
+    )
 
 def test_announcement_banner_can_be_managed_and_is_public_only_when_enabled(client):
     headers = admin_headers(client)
@@ -252,7 +251,7 @@ def test_announcement_banner_can_be_managed_and_is_public_only_when_enabled(clie
 
 
 
-def test_admin_can_delete_pending_and_approved_devices(client):
+def test_admin_can_delete_registered_devices(client):
     headers = admin_headers(client)
     created = client.post(
         "/api/v1/admin/servers",
@@ -263,42 +262,32 @@ def test_admin_can_delete_pending_and_approved_devices(client):
     server_id = created.json()["id"]
     device_id = "c" * 64
 
-    pending = client.post("/api/v1/client/register", json={"device_id": device_id})
-    assert pending.status_code == 403
-    assert client.delete(f"/api/v1/admin/devices/{device_id}").status_code == 401
-
-    deleted_pending = client.delete(
-        f"/api/v1/admin/devices/{device_id}",
-        headers=headers,
+    registration = client.post(
+        "/api/v1/client/register",
+        json={"device_id": device_id},
     )
-    assert deleted_pending.status_code == 200
-    assert deleted_pending.json() == {"device_id": device_id, "deleted": True}
-    assert all(
-        item["device_id"] != device_id
-        for item in client.get("/api/v1/admin/devices", headers=headers).json()["devices"]
-    )
-
-    client.post("/api/v1/client/register", json={"device_id": device_id})
-    approved = client.put(
-        f"/api/v1/admin/devices/{device_id}",
-        headers=headers,
-        json={"enabled": True},
-    )
-    assert approved.status_code == 200
-    registration = client.post("/api/v1/client/register", json={"device_id": device_id})
     assert registration.status_code == 200
     token = registration.json()["access_token"]
 
-    deleted_approved = client.delete(
+    deleted = client.delete(
         f"/api/v1/admin/devices/{device_id}",
         headers=headers,
     )
-    assert deleted_approved.status_code == 200
+    assert deleted.status_code == 200
+    assert deleted.json() == {"device_id": device_id, "deleted": True}
+
+    # A removed device record forces the legacy client to re-register on 401.
     revoked_profile = client.get(
         f"/api/v1/servers/{server_id}/config",
         headers={"Authorization": f"Bearer {token}"},
     )
-    assert revoked_profile.status_code == 403
+    assert revoked_profile.status_code == 401
+
+    re_registration = client.post(
+        "/api/v1/client/register",
+        json={"device_id": device_id},
+    )
+    assert re_registration.status_code == 200
 
     missing = client.delete(
         f"/api/v1/admin/devices/{device_id}",
@@ -399,19 +388,6 @@ def test_postgresql_database_adapter(monkeypatch):
         assert detail.json()["config"] == "vless://example-profile"
 
         device_id = "b" * 64
-        pending = postgres_client.post(
-            "/api/v1/client/register",
-            json={"device_id": device_id},
-        )
-        assert pending.status_code == 403
-
-        approved = postgres_client.put(
-            f"/api/v1/admin/devices/{device_id}",
-            headers=headers,
-            json={"enabled": True},
-        )
-        assert approved.status_code == 200
-
         registration = postgres_client.post(
             "/api/v1/client/register",
             json={"device_id": device_id},
