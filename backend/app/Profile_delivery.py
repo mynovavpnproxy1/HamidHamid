@@ -41,9 +41,9 @@ def install_profile_delivery(
     algorithm,
 ):
     """
-    Install device registration, approval and protected profile delivery.
+    Install self-service device registration and protected profile delivery.
 
-    New devices are disabled until approved by an administrator.
+    New devices are enabled automatically; administrator approval is not required.
     Admin credentials must never be included in the mobile application.
     """
 
@@ -58,7 +58,7 @@ def install_profile_delivery(
                     device_id TEXT PRIMARY KEY,
                     first_seen_at TEXT NOT NULL,
                     last_seen_at TEXT NOT NULL,
-                    enabled INTEGER NOT NULL DEFAULT 0
+                    enabled INTEGER NOT NULL DEFAULT 1
                 )
                 """
             )
@@ -131,10 +131,11 @@ def install_profile_delivery(
                 (device_id,),
             ).fetchone()
 
-        if row is None or not bool(row["enabled"]):
+        if row is None:
             raise HTTPException(
-                status_code=403,
-                detail="Device is not approved",
+                status_code=401,
+                detail="Device registration required",
+                headers={"WWW-Authenticate": "Bearer"},
             )
 
         return claims
@@ -157,44 +158,16 @@ def install_profile_delivery(
                     last_seen_at,
                     enabled
                 )
-                VALUES (?, ?, ?, 0)
-                ON CONFLICT (device_id) DO NOTHING
+                VALUES (?, ?, ?, 1)
+                ON CONFLICT (device_id) DO UPDATE
+                SET last_seen_at = excluded.last_seen_at,
+                    enabled = 1
                 """,
                 (
                     payload.device_id,
                     timestamp,
                     timestamp,
                 ),
-            )
-
-            row = conn.execute(
-                """
-                SELECT enabled
-                FROM client_devices
-                WHERE device_id = ?
-                """,
-                (payload.device_id,),
-            ).fetchone()
-
-            approved = row is not None and bool(row["enabled"])
-
-            if approved:
-                conn.execute(
-                    """
-                    UPDATE client_devices
-                    SET last_seen_at = ?
-                    WHERE device_id = ?
-                    """,
-                    (timestamp, payload.device_id),
-                )
-
-        # Raise only after leaving the database context.
-        # This keeps a new pending device saved in the database.
-        if not approved:
-            raise HTTPException(
-                status_code=403,
-                detail="Device is awaiting approval or disabled",
-                headers={"Cache-Control": "no-store"},
             )
 
         expires_at = now + timedelta(minutes=30)
