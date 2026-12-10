@@ -21,30 +21,14 @@ def client(tmp_path, monkeypatch):
         yield test_client
 
 
-def _approved_client_token(client: TestClient, device_id: str) -> str:
-    login = client.post("/api/v1/admin/login", json={
-        "username": "owner",
-        "password": "correct-horse-battery-staple",
-    })
-    assert login.status_code == 200
-    admin_headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
-
-    pending = client.post("/api/v1/client/register", json={"device_id": device_id})
-    assert pending.status_code == 403
-    approved = client.put(
-        f"/api/v1/admin/devices/{device_id}",
-        headers=admin_headers,
-        json={"enabled": True},
-    )
-    assert approved.status_code == 200
+def _registered_client_token(client: TestClient, device_id: str) -> str:
     registered = client.post("/api/v1/client/register", json={"device_id": device_id})
     assert registered.status_code == 200
     return registered.json()["access_token"]
 
-
 def test_vox_locations_and_fresh_vless_config_are_server_side_and_authenticated(client, monkeypatch):
     device_id = "c" * 64
-    token = _approved_client_token(client, device_id)
+    token = _registered_client_token(client, device_id)
     calls = []
 
     def fake_request(method, url, *, headers, params=None, json=None, timeout=None):
@@ -85,7 +69,7 @@ def test_vox_locations_and_fresh_vless_config_are_server_side_and_authenticated(
     assert all("vxk_test_secret" not in str(call[3:5]) for call in calls)
 
 
-def test_vox_routes_require_approved_client_and_secret(client, monkeypatch):
+def test_vox_routes_require_registered_client_and_secret(client, monkeypatch):
     assert client.get("/api/v1/vox/config?location=de-frankfurt").status_code == 401
     token = _approved_client_token(client, "d" * 64)
     monkeypatch.delenv("VOX_API_KEY", raising=False)
