@@ -71,7 +71,7 @@ def test_vox_locations_and_fresh_vless_config_are_server_side_and_authenticated(
 
 def test_vox_routes_require_registered_client_and_secret(client, monkeypatch):
     assert client.get("/api/v1/vox/config?location=de-frankfurt").status_code == 401
-    token = _approved_client_token(client, "d" * 64)
+    token = _registered_client_token(client, "d" * 64)
     monkeypatch.delenv("VOX_API_KEY", raising=False)
     # Public location metadata may legitimately be served from the one-hour
     # cache after the upstream key is removed. Verify a cache miss with a
@@ -83,7 +83,7 @@ def test_vox_routes_require_registered_client_and_secret(client, monkeypatch):
 
 
 def test_vox_protocol_route_does_not_expose_unintegrated_wireguard_or_amneziawg(client):
-    token = _approved_client_token(client, "e" * 64)
+    token = _registered_client_token(client, "e" * 64)
     response = client.get(
         "/api/v1/vox/locations?protocol=amneziawg",
         headers={"Authorization": f"Bearer {token}"},
