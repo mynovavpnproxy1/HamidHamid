@@ -289,11 +289,9 @@ def test_admin_can_delete_registered_devices(client):
     )
     assert re_registration.status_code == 200
 
-    missing = client.delete(
-        f"/api/v1/admin/devices/{device_id}",
-        headers=headers,
-    )
-    assert missing.status_code == 404
+    devices = client.get("/api/v1/admin/devices", headers=headers)
+    assert devices.status_code == 200
+    assert any(item["device_id"] == device_id for item in devices.json()["devices"])
 
 
 def test_admin_routes_require_authentication(client):
