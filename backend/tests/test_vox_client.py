@@ -69,6 +69,36 @@ def test_vox_locations_and_fresh_vless_config_are_server_side_and_authenticated(
     assert all("vxk_test_secret" not in str(call[3:5]) for call in calls)
 
 
+def test_admin_can_disable_and_reenable_vox_routes(client):
+    admin = client.post(
+        "/api/v1/admin/login",
+        json={"username": "owner", "password": "correct-horse-battery-staple"},
+    )
+    assert admin.status_code == 200
+    headers = {"Authorization": f"Bearer {admin.json()['access_token']}"}
+
+    settings = client.get("/api/v1/admin/integrations/vox", headers=headers)
+    assert settings.status_code == 200
+    assert settings.json()["enabled"] is True
+
+    disabled = client.put(
+        "/api/v1/admin/integrations/vox",
+        headers=headers,
+        json={"enabled": False},
+    )
+    assert disabled.status_code == 200
+    assert disabled.json()["enabled"] is False
+    assert client.get("/api/v1/vox/locations?protocol=vless").status_code == 503
+
+    enabled = client.put(
+        "/api/v1/admin/integrations/vox",
+        headers=headers,
+        json={"enabled": True},
+    )
+    assert enabled.status_code == 200
+    assert enabled.json()["enabled"] is True
+
+
 def test_vox_routes_require_registered_client_and_secret(client, monkeypatch):
     assert client.get("/api/v1/vox/config?location=de-frankfurt").status_code == 401
     token = _registered_client_token(client, "d" * 64)
