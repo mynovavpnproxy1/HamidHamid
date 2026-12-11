@@ -44,6 +44,19 @@
         <div id="voxCountries" class="meta">برای دریافت فهرست، دکمه را بزنید.</div>
       </div>
     </details>
+    <details class="card accordion" id="subscriptionImportSection">
+      <summary>ورود یکجای اشتراک (همه پروتکل‌ها)</summary>
+      <div class="accordion-content">
+        <p class="accordion-hint">لینک Subscription را وارد کنید. پنل محتوای متنی یا Base64 را می‌خواند و لینک‌های VLESS، VMess، Trojan و Shadowsocks را خودکار استخراج می‌کند. اطلاعات مکان تأییدشده از لینک اشتراک حدس زده نمی‌شود.</p>
+        <form id="subscriptionImportForm">
+          <label for="subscriptionUrl">لینک اشتراک HTTPS</label>
+          <input id="subscriptionUrl" type="url" required maxlength="2048" placeholder="https://example.com/subscription/..." dir="ltr" autocomplete="off">
+          <label><input id="subscriptionEnabled" type="checkbox" checked style="width:auto"> فعال‌سازی کانفیگ‌های واردشده برای کاربران</label>
+          <button type="submit" id="subscriptionImportButton">استخراج و واردکردن همه کانفیگ‌ها</button>
+          <p id="subscriptionImportStatus" role="status" aria-live="polite"></p>
+        </form>
+      </div>
+    </details>
     <details class="card accordion" id="serversSection">
       <summary>کانفیگ‌ها و سرورها</summary>
       <div class="accordion-content"><p class="accordion-hint">مشاهده، ویرایش، فعال‌سازی یا حذف کانفیگ‌ها.</p><button class="secondary" id="refresh">به‌روزرسانی فهرست</button><div id="servers"></div></div>
@@ -112,6 +125,23 @@ $('protocol').addEventListener('change',updateProtocolHelp);
 function clearForm(){ $('serverForm').reset();$('serverId').value='';$('formTitle').textContent='افزودن یا ویرایش کانفیگ';$('formMessage').textContent='';updateProtocolHelp()}
 updateProtocolHelp();
 $('clearForm').onclick=clearForm;$('logout').onclick=logout;$('refresh').onclick=loadServers;$('refreshDevices').onclick=loadDevices;$('refreshCountries').onclick=loadCountries;$('refreshVoxCountries').onclick=loadVoxCountries;
+$('subscriptionImportForm').onsubmit=async event=>{
+  event.preventDefault();
+  const button=$('subscriptionImportButton');
+  button.disabled=true;
+  $('subscriptionImportStatus').textContent='در حال دریافت و بررسی اشتراک…';
+  try{
+    const result=await api('/api/v1/admin/subscriptions/import',{
+      method:'POST',
+      body:JSON.stringify({url:$('subscriptionUrl').value.trim(),enabled:$('subscriptionEnabled').checked})
+    });
+    $('subscriptionImportStatus').textContent=
+      'انجام شد: '+result.imported_count+' کانفیگ وارد شد، '+
+      result.duplicate_count+' مورد تکراری بود و '+result.invalid_line_count+' خط نامعتبر نادیده گرفته شد.';
+    await loadServers();await loadCountries();
+  }catch(e){$('subscriptionImportStatus').textContent='ورود ناموفق: '+e.message}
+  finally{button.disabled=false}
+};
 async function loadServers(){try{const result=await api('/api/v1/admin/servers');const root=$('servers');root.replaceChildren();if(!result.servers.length){root.textContent='هنوز هیچ سروری ثبت نشده است.';return}for(const server of result.servers){const box=document.createElement('article');box.className='server';const title=document.createElement('strong');title.textContent=`${server.name} · ${server.protocol}`;const details=document.createElement('div');details.className='meta';details.textContent=`${server.enabled?'فعال':'غیرفعال'} · ${server.location_verified?(server.country_name_fa||server.country_code):'موقعیت نامشخص'} · به‌روزرسانی: ${server.updated_at}`;const actions=document.createElement('div');actions.className='actions';const edit=document.createElement('button');edit.className='secondary';edit.textContent='ویرایش';edit.onclick=()=>editServer(server.id);const remove=document.createElement('button');remove.className='danger';remove.textContent='حذف';remove.onclick=()=>deleteServer(server.id);actions.append(edit,remove);box.append(title,details,actions);root.append(box)}}catch(e){$('servers').textContent=e.message}}
 async function loadCountries(){try{
   const result=await api('/api/v1/admin/servers');
