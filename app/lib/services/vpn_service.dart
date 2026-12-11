@@ -326,20 +326,37 @@ class VpnService {
 
   Future<void> verifyActiveDataPlane() => _verifyDataPlane();
 
+  Future<void> _waitForWireGuardDown({
+    Duration timeout = const Duration(seconds: 8),
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    while (DateTime.now().isBefore(deadline)) {
+      if (await _wireGuard.state() == WireGuardState.down) return;
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    throw TimeoutException('WireGuard tunnel did not stop in time.');
+  }
+
   Future<void> disconnect() async {
     _cancelSessionTimer();
+    await initialize();
 
-    if (_wireGuardActive) {
-      await _wireGuard.stop();
+    // وضعیت واقعی WireGuard را می‌خوانیم؛ متغیر حافظه‌ای ممکن است پس از
+    // بازگشت اپ یا بازیابی نشست با وضعیت سرویس اندروید همگام نباشد.
+    final wireGuardState = await _wireGuard.state();
+    if (_wireGuardActive || wireGuardState == WireGuardState.up) {
+      if (wireGuardState == WireGuardState.up) {
+        await _wireGuard.stop();
+      }
+      // stop() فرمان را اجرا می‌کند؛ پیش از اعلام قطع، پایین‌آمدن تونل را
+      // از خود موتور تأیید می‌کنیم.
+      await _waitForWireGuardDown();
       _wireGuardActive = false;
       _publishWireGuardStatus('DISCONNECTED');
       return;
     }
 
-    await initialize();
-
-    // stopV2Ray فقط فرمان را به سرویس اندروید می‌فرستد و ممکن است پیش از
-    // خاموش شدن واقعی تونل برگردد. تا دریافت وضعیت DISCONNECTED صبر می‌کنیم.
+    // Xray نیز فقط پس از callback واقعی DISCONNECTED قطع‌شده اعلام می‌شود.
     final disconnected = Completer<void>();
     final subscription = statusChanges.listen((status) {
       if (status.state.toUpperCase() == 'DISCONNECTED' &&
@@ -350,15 +367,16 @@ class VpnService {
 
     try {
       await _engine.stopV2Ray();
-      try {
-        await disconnected.future.timeout(const Duration(seconds: 4));
-      } on TimeoutException {
-        if (_latestStatus.state.toUpperCase() == 'DISCONNECTED') return;
-
-        // اندروید ممکن است فرمان اول را در حین راه‌اندازی سرویس از دست بدهد؛
-        // پیش از گزارش موفقیت یک بار خودکار فرمان توقف را دوباره می‌فرستیم.
-        await _engine.stopV2Ray();
-        await disconnected.future.timeout(const Duration(seconds: 4));
+      if (_latestStatus.state.toUpperCase() != 'DISCONNECTED') {
+        try {
+          await disconnected.future.timeout(const Duration(seconds: 4));
+        } on TimeoutException {
+          if (_latestStatus.state.toUpperCase() != 'DISCONNECTED') {
+            // یک بار تلاش خودکار؛ کاربر نباید برای تکمیل قطع، دوباره بزند.
+            await _engine.stopV2Ray();
+            await disconnected.future.timeout(const Duration(seconds: 4));
+          }
+        }
       }
     } finally {
       await subscription.cancel();
