@@ -52,6 +52,21 @@
       <summary>دستگاه‌های کاربران</summary>
       <div class="accordion-content"><p class="accordion-hint">مشاهده شناسه دستگاه‌های ثبت‌شده؛ دسترسی دستگاه‌ها به‌صورت خودکار فعال می‌شود.</p><button class="secondary" id="refreshDevices">به‌روزرسانی دستگاه‌ها</button><div id="devices" class="meta">برای مشاهده دستگاه‌ها، به‌روزرسانی را بزنید.</div></div>
     </details>
+    <details class="card accordion" id="adsSection">
+      <summary>تبلیغات و Smartlink</summary>
+      <div class="accordion-content">
+        <p class="accordion-hint">مدیریت بنر تبلیغاتی صفحه اصلی اپلیکیشن NOVA VPN. لینک برای کاربر باز می‌شود؛ هیچ SDK یا دسترسی اضافی در برنامه نصب نمی‌شود.</p>
+        <label><input id="adsEnabled" type="checkbox" style="width:auto"> نمایش بنر تبلیغاتی در صفحه اصلی</label>
+        <div class="row">
+          <div><label>شناسه Smartlink</label><input id="smartlinkId" maxlength="128"></div>
+          <div><label>نام جایگاه</label><input id="placementName" maxlength="128"></div>
+          <div><label>Publisher ID</label><input id="publisherId" maxlength="64"></div>
+        </div>
+        <label>آدرس Smartlink (HTTPS)</label><input id="targetUrl" type="url" maxlength="2048" dir="ltr">
+        <button id="saveAds">ذخیره تنظیمات تبلیغات</button>
+        <p id="adsMessage" role="status"></p>
+      </div>
+    </details>
     <details class="card accordion" id="formSection">
       <summary><span id="formTitle">افزودن یا ویرایش کانفیگ</span></summary>
       <div class="accordion-content"><form id="serverForm">
@@ -99,7 +114,7 @@ const tokenKey='nova_admin_token';let token=sessionStorage.getItem(tokenKey);
 const $=id=>document.getElementById(id);const api=async(path,options={})=>{const headers={...(options.body?{'Content-Type':'application/json'}:{}),...(token?{Authorization:`Bearer ${token}`}:{})};const response=await fetch(path,{...options,headers:{...headers,...options.headers}});if(response.status===401){logout();throw Error('نشست پایان یافته؛ دوباره وارد شوید.')}if(!response.ok){let msg=`خطا (${response.status})`;try{msg=(await response.json()).detail||msg}catch{}throw Error(msg)}return response.status===204?null:response.json()};
 function showDashboard(on){$('login').classList.toggle('hidden',on);$('dashboard').classList.toggle('hidden',!on)}
 function logout(){token=null;sessionStorage.removeItem(tokenKey);showDashboard(false)}
-$('loginButton').onclick=async()=>{ $('loginError').textContent='';try{const result=await fetch('/api/v1/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:$('username').value,password:$('password').value})});if(!result.ok)throw Error('ورود ناموفق');token=(await result.json()).access_token;sessionStorage.setItem(tokenKey,token);$('password').value='';showDashboard(true);await loadServers();await loadCountries();await loadVoxCountries();await loadDevices();await loadAnnouncements()}catch(e){$('loginError').textContent=e.message}};
+$('loginButton').onclick=async()=>{ $('loginError').textContent='';try{const result=await fetch('/api/v1/admin/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:$('username').value,password:$('password').value})});if(!result.ok)throw Error('ورود ناموفق');token=(await result.json()).access_token;sessionStorage.setItem(tokenKey,token);$('password').value='';showDashboard(true);await loadServers();await loadCountries();await loadVoxCountries();await loadDevices();await loadAnnouncements();await loadAds()}catch(e){$('loginError').textContent=e.message}};
 function updateProtocolHelp(){
   const isWireGuard=$('protocol').value==='WIREGUARD';
   $('protocolHelp').textContent=isWireGuard
@@ -193,6 +208,8 @@ async function loadVoxCountries(){
   }catch(e){root.textContent='دریافت فهرست Vox ناموفق بود: '+e.message}
 }
 async function loadDevices(){try{const result=await api('/api/v1/admin/devices');const root=$('devices');root.replaceChildren();if(!result.devices.length){root.textContent='هنوز دستگاهی ثبت نشده است.';return}for(const device of result.devices){const box=document.createElement('article');box.className='server';const title=document.createElement('strong');title.textContent='دستگاه ثبت‌شده · دسترسی خودکار';const details=document.createElement('div');details.className='meta';details.textContent='شناسه: '+device.device_id+' · ثبت: '+device.first_seen_at;const actions=document.createElement('div');actions.className='actions';const remove=document.createElement('button');remove.className='danger';remove.textContent='حذف از فهرست';remove.onclick=async()=>{if(!confirm('این دستگاه از فهرست پنل حذف شود؟\\n'+device.device_id))return;try{await api('/api/v1/admin/devices/'+encodeURIComponent(device.device_id),{method:'DELETE'});await loadDevices()}catch(e){alert(e.message)}};actions.append(remove);box.append(title,details,actions);root.append(box)}}catch(e){$('devices').textContent=e.message}}
+async function loadAds(){try{const a=await api('/api/v1/admin/ads');$('adsEnabled').checked=a.enabled;$('smartlinkId').value=a.smartlink_id||'';$('placementName').value=a.placement_name||'';$('publisherId').value=a.publisher_id||'';$('targetUrl').value=a.target_url||'';$('adsMessage').textContent='تنظیمات فعلی بارگذاری شد.'}catch(e){$('adsMessage').textContent=e.message}}
+$('saveAds').onclick=async()=>{const payload={enabled:$('adsEnabled').checked,smartlink_id:$('smartlinkId').value,placement_name:$('placementName').value,publisher_id:$('publisherId').value,target_url:$('targetUrl').value};$('adsMessage').textContent='در حال ذخیره…';try{await api('/api/v1/admin/ads',{method:'PUT',body:JSON.stringify(payload)});$('adsMessage').textContent='تنظیمات تبلیغات ذخیره شد.'}catch(e){$('adsMessage').textContent=e.message}};
 async function editServer(id){try{const s=await api(`/api/v1/admin/servers/${encodeURIComponent(id)}`);$('serverId').value=s.id;$('name').value=s.name;$('protocol').value=s.protocol;updateProtocolHelp();$('countryCode').value=s.country_code||'';$('countryFa').value=s.country_name_fa||'';$('countryEn').value=s.country_name_en||'';$('locationFa').value=s.location_name_fa||'';$('locationEn').value=s.location_name_en||'';$('locationVerified').checked=s.location_verified;$('enabled').checked=s.enabled;$('config').value=s.config;$('formTitle').textContent='ویرایش کانفیگ / سرور';$('formSection').open=true;$('formSection').scrollIntoView({behavior:'smooth',block:'start'})}catch(e){$('formMessage').textContent=e.message}}
 async function deleteServer(id){if(!confirm('این سرور حذف شود؟'))return;try{await api(`/api/v1/admin/servers/${encodeURIComponent(id)}`,{method:'DELETE'});await loadServers();await loadCountries()}catch(e){alert(e.message)}}
 $('serverForm').onsubmit=async event=>{event.preventDefault();$('formMessage').textContent='در حال ذخیره…';const payload={name:$('name').value,protocol:$('protocol').value,country_code:$('countryCode').value||null,country_name_fa:$('countryFa').value||null,country_name_en:$('countryEn').value||null,location_name_fa:$('locationFa').value||null,location_name_en:$('locationEn').value||null,location_verified:$('locationVerified').checked,enabled:$('enabled').checked,config:$('config').value};const id=$('serverId').value;try{await api(id?`/api/v1/admin/servers/${encodeURIComponent(id)}`:'/api/v1/admin/servers',{method:id?'PUT':'POST',body:JSON.stringify(payload)});$('formMessage').textContent='ذخیره شد.';clearForm();await loadServers();await loadCountries()}catch(e){$('formMessage').textContent=e.message}};
@@ -228,5 +245,5 @@ $('announcementForm').onsubmit=async event=>{
     clearAnnouncementForm();await loadAnnouncements();
   }catch(e){$('announcementStatus').textContent=e.message}
 };
-if(token){showDashboard(true);loadServers();loadCountries();loadVoxCountries();loadDevices();loadAnnouncements()}else showDashboard(false);
+if(token){showDashboard(true);loadServers();loadCountries();loadVoxCountries();loadDevices();loadAnnouncements();loadAds()}else showDashboard(false);
 </script></body></html>
