@@ -124,6 +124,18 @@ def initialize_database() -> None:
              "https://asiafilm.org/4/0a72bc9d378be74f04a1ec6cc70cc6e7", utc_now()),
         )
         conn.execute("""
+            CREATE TABLE IF NOT EXISTS integration_settings (
+                name TEXT PRIMARY KEY,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                updated_at TEXT NOT NULL
+            )
+        """)
+        conn.execute(
+            """INSERT INTO integration_settings (name, enabled, updated_at)
+               VALUES ('vox', 1, ?) ON CONFLICT (name) DO NOTHING""",
+            (utc_now(),),
+        )
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS servers (
                 id TEXT PRIMARY KEY,
                 name TEXT NOT NULL,
@@ -372,6 +384,46 @@ def public_ad_settings(row: Mapping[str, Any]) -> dict:
     }
 
 
+class VoxIntegrationInput(BaseModel):
+    enabled: bool
+
+
+def vox_integration_enabled() -> bool:
+    with database() as conn:
+        row = conn.execute(
+            "SELECT enabled FROM integration_settings WHERE name = ?",
+            ("vox",),
+        ).fetchone()
+    return bool(row["enabled"]) if row is not None else True
+
+
+@app.get("/api/v1/admin/integrations/vox")
+def get_vox_integration_settings(_: dict = Depends(admin_claims)) -> dict:
+    with database() as conn:
+        row = conn.execute(
+            "SELECT enabled, updated_at FROM integration_settings WHERE name = ?",
+            ("vox",),
+        ).fetchone()
+    return {"enabled": bool(row["enabled"]) if row is not None else True,
+            "updated_at": row["updated_at"] if row is not None else None}
+
+
+@app.put("/api/v1/admin/integrations/vox")
+def update_vox_integration_settings(
+    payload: VoxIntegrationInput,
+    _: dict = Depends(admin_claims),
+) -> dict:
+    with database() as conn:
+        conn.execute(
+            """INSERT INTO integration_settings (name, enabled, updated_at)
+               VALUES (?, ?, ?)
+               ON CONFLICT (name) DO UPDATE SET
+                 enabled = excluded.enabled, updated_at = excluded.updated_at""",
+            ("vox", int(payload.enabled), utc_now()),
+        )
+    return {"enabled": payload.enabled}
+
+
 @app.get("/api/v1/ads")
 def get_public_ad_settings() -> dict:
     with database() as conn:
@@ -573,4 +625,8 @@ client_auth = install_profile_delivery(
     issuer=TOKEN_ISSUER,
     algorithm=ALGORITHM,
 )
-install_vox_routes(app, require_client=client_auth)
+install_vox_routes(
+    app,
+    require_client=client_auth,
+    is_enabled=vox_integration_enabled,
+)
