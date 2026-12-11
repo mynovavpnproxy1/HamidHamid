@@ -122,15 +122,20 @@ class VoxClient:
         return payload
 
 
-def install_vox_routes(app, *, require_client):
+def install_vox_routes(app, *, require_client, is_enabled=None):
     router = APIRouter()
     vox = VoxClient()
+
+    def ensure_enabled() -> None:
+        if is_enabled is not None and not is_enabled():
+            raise HTTPException(status_code=503, detail="Vox integration is disabled by the administrator")
 
     @router.get("/api/v1/vox/locations")
     def list_vox_locations(
         protocol: str = Query(default="vless", pattern="^(vless)$"),
     ) -> dict:
         # Location metadata is public; private user configs remain authenticated.
+        ensure_enabled()
         return vox.locations(protocol)
 
     @router.get("/api/v1/vox/config")
@@ -141,6 +146,7 @@ def install_vox_routes(app, *, require_client):
         device: int = Query(default=1, ge=1, le=2),
         claims: dict = Depends(require_client),
     ) -> dict:
+        ensure_enabled()
         if not LOCATION_PATTERN.fullmatch(location):
             raise HTTPException(status_code=422, detail="Invalid Vox location identifier")
         if response is not None:
