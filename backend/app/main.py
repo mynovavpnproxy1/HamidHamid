@@ -105,6 +105,25 @@ def database() -> Iterator[DatabaseConnection]:
 def initialize_database() -> None:
     with database() as conn:
         conn.execute("""
+            CREATE TABLE IF NOT EXISTS ad_settings (
+                id INTEGER PRIMARY KEY,
+                enabled INTEGER NOT NULL DEFAULT 0,
+                smartlink_id TEXT NOT NULL DEFAULT '',
+                placement_name TEXT NOT NULL DEFAULT '',
+                publisher_id TEXT NOT NULL DEFAULT '',
+                target_url TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL
+            )
+        """)
+        conn.execute(
+            """INSERT INTO ad_settings
+               (id, enabled, smartlink_id, placement_name, publisher_id, target_url, updated_at)
+               VALUES (1, 1, ?, ?, ?, ?, ?)
+               ON CONFLICT (id) DO NOTHING""",
+            ("smart-link-3516361", "Smartlink_1", "31736514",
+             "https://asiafilm.org/4/0a72bc9d378be74f04a1ec6cc70cc6e7", utc_now()),
+        )
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS servers (
                 id TEXT PRIMARY KEY,
                 name TEXT NOT NULL,
@@ -162,6 +181,30 @@ async def add_security_headers(request: Request, call_next):
 class LoginPayload(BaseModel):
     username: str = Field(min_length=1, max_length=128)
     password: str = Field(min_length=1, max_length=512)
+
+
+class AdSettingsInput(BaseModel):
+    enabled: bool = True
+    smartlink_id: str = Field(min_length=1, max_length=128)
+    placement_name: str = Field(min_length=1, max_length=128)
+    publisher_id: str = Field(min_length=1, max_length=64)
+    target_url: str = Field(min_length=12, max_length=2048)
+
+    @field_validator("smartlink_id", "placement_name", "publisher_id")
+    @classmethod
+    def required_text(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("This field cannot be blank")
+        return value
+
+    @field_validator("target_url")
+    @classmethod
+    def secure_smartlink_url(cls, value: str) -> str:
+        value = value.strip()
+        if not re.fullmatch(r"https://[A-Za-z0-9.-]+(?::443)?(?:/[^\s]*)?", value):
+            raise ValueError("Smartlink must be a valid HTTPS URL")
+        return value
 
 
 class ServerInput(BaseModel):
@@ -317,6 +360,49 @@ def login_is_limited(key: str) -> bool:
     attempts = [t for t in _login_attempts.get(key, []) if now - t < 300]
     _login_attempts[key] = attempts
     return len(attempts) >= 8
+
+
+def public_ad_settings(row: Mapping[str, Any]) -> dict:
+    return {
+        "enabled": bool(row["enabled"]),
+        "smartlink_id": row["smartlink_id"],
+        "placement_name": row["placement_name"],
+        "publisher_id": row["publisher_id"],
+        "target_url": row["target_url"],
+    }
+
+
+@app.get("/api/v1/ads")
+def get_public_ad_settings() -> dict:
+    with database() as conn:
+        row = conn.execute("SELECT * FROM ad_settings WHERE id = 1").fetchone()
+    if row is None:
+        return {"enabled": False}
+    return public_ad_settings(row)
+
+
+@app.get("/api/v1/admin/ads")
+def get_admin_ad_settings(_: dict = Depends(admin_claims)) -> dict:
+    with database() as conn:
+        row = conn.execute("SELECT * FROM ad_settings WHERE id = 1").fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Ad settings not found")
+    result = public_ad_settings(row)
+    result["updated_at"] = row["updated_at"]
+    return result
+
+
+@app.put("/api/v1/admin/ads")
+def update_admin_ad_settings(payload: AdSettingsInput, _: dict = Depends(admin_claims)) -> dict:
+    with database() as conn:
+        conn.execute(
+            """UPDATE ad_settings SET enabled = ?, smartlink_id = ?, placement_name = ?,
+               publisher_id = ?, target_url = ?, updated_at = ? WHERE id = 1""",
+            (int(payload.enabled), payload.smartlink_id, payload.placement_name,
+             payload.publisher_id, payload.target_url, utc_now()),
+        )
+        row = conn.execute("SELECT * FROM ad_settings WHERE id = 1").fetchone()
+    return public_ad_settings(row)
 
 
 @app.get("/health")
