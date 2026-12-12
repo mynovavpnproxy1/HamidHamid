@@ -119,3 +119,192 @@ def test_vox_protocol_route_does_not_expose_unintegrated_wireguard_or_amneziawg(
         headers={"Authorization": f"Bearer {token}"},
     )
     assert response.status_code == 422
+
+
+def test_vox_error_types_are_reported_without_leaking_upstream_bodies():
+    error = vox_client.VoxAPIError(status_code=503, detail="busy")
+    assert error.status_code == 503
+    assert error.detail == "busy"
+    assert "503" in str(error)
+    assert "busy" in str(error)
+
+
+class FakeHttpClient:
+    """Stands in for an injected httpx client (or the module-level httpx)."""
+
+    def __init__(self, handler):
+        self.handler = handler
+        self.calls = []
+
+    def request(self, method, url, *, headers, params=None, json=None):
+        self.calls.append((method, url, headers, params, json))
+        return self.handler(method, url, headers, params, json)
+
+
+def test_vox_timeout_maps_to_504():
+    def handler(method, url, headers, params, json):
+        request = httpx.Request(method, url)
+        raise httpx.TimeoutException("timed out", request=request)
+
+    vox = vox_client.VoxClient(api_key="vxk_test", http_client=FakeHttpClient(handler))
+    with pytest.raises(vox_client.HTTPException) as exc_info:
+        vox.ensure_user("nova_" + "a" * 64)
+    assert exc_info.value.status_code == 504
+    assert exc_info.value.detail == "Vox API timed out"
+
+
+def test_vox_transport_error_maps_to_502():
+    def handler(method, url, headers, params, json):
+        raise httpx.ConnectError("connection refused")
+
+    vox = vox_client.VoxClient(api_key="vxk_test", http_client=FakeHttpClient(handler))
+    with pytest.raises(vox_client.HTTPException) as exc_info:
+        vox.ensure_user("nova_" + "a" * 64)
+    assert exc_info.value.status_code == 502
+    assert exc_info.value.detail == "Vox API is temporarily unreachable"
+
+
+def test_vox_rate_limit_and_outage_statuses_map_to_503():
+    for status_code in (429, 500, 503):
+        def handler(method, url, headers, params, json, status_code=status_code):
+            request = httpx.Request(method, url)
+            return httpx.Response(status_code, json={"error": "upstream"}, request=request)
+
+        vox = vox_client.VoxClient(api_key="vxk_test", http_client=FakeHttpClient(handler))
+        with pytest.raises(vox_client.HTTPException) as exc_info:
+            vox.ensure_user("nova_" + "a" * 64)
+        assert exc_info.value.status_code == 503
+
+
+def test_vox_client_error_is_not_forwarded_to_the_client():
+    def handler(method, url, headers, params, json):
+        request = httpx.Request(method, url)
+        # Internal upstream detail must never reach the mobile client.
+        return httpx.Response(400, json={"error": "partner key revoked"}, request=request)
+
+    vox = vox_client.VoxClient(api_key="vxk_test", http_client=FakeHttpClient(handler))
+    with pytest.raises(vox_client.HTTPException) as exc_info:
+        vox.ensure_user("nova_" + "a" * 64)
+    assert exc_info.value.status_code == 502
+    assert "partner key revoked" not in exc_info.value.detail
+
+
+def test_vox_invalid_or_non_object_json_maps_to_502():
+    responses = (
+        httpx.Response(200, text="not json at all"),
+        httpx.Response(200, json=["not", "an", "object"]),
+    )
+
+    for upstream in responses:
+        produced = iter([upstream])
+
+        def handler(method, url, headers, params, json):
+            request = httpx.Request(method, url)
+            response = next(produced)
+            return httpx.Response(
+                response.status_code,
+                text=response.text,
+                headers=response.headers,
+                request=request,
+            )
+
+        vox = vox_client.VoxClient(api_key="vxk_test", http_client=FakeHttpClient(handler))
+        with pytest.raises(vox_client.HTTPException) as exc_info:
+            vox.ensure_user("nova_" + "a" * 64)
+        assert exc_info.value.status_code == 502
+        assert exc_info.value.detail == "Vox API returned an invalid response"
+
+
+def test_vox_ensure_user_requires_a_user_object():
+    def handler(method, url, headers, params, json):
+        request = httpx.Request(method, url)
+        return httpx.Response(200, json={}, request=request)
+
+    vox = vox_client.VoxClient(api_key="vxk_test", http_client=FakeHttpClient(handler))
+    with pytest.raises(vox_client.HTTPException) as exc_info:
+        vox.ensure_user("nova_" + "a" * 64)
+    assert exc_info.value.status_code == 502
+    assert exc_info.value.detail == "Vox API did not return a user"
+
+
+def test_vox_locations_requires_a_list():
+    def handler(method, url, headers, params, json):
+        request = httpx.Request(method, url)
+        return httpx.Response(200, json={"locations": {"id": "de-frankfurt"}}, request=request)
+
+    vox = vox_client.VoxClient(api_key="vxk_test", http_client=FakeHttpClient(handler))
+    with pytest.raises(vox_client.HTTPException) as exc_info:
+        vox.locations("vless")
+    assert exc_info.value.status_code == 502
+
+
+def test_vox_locations_are_cached_per_protocol_for_one_hour():
+    requests = []
+
+    def handler(method, url, headers, params, json):
+        requests.append(url)
+        request = httpx.Request(method, url)
+        return httpx.Response(
+            200,
+            json={"locations": [{"id": "de-frankfurt", "protocols": ["vless"]}]},
+            request=request,
+        )
+
+    http_client = FakeHttpClient(handler)
+    vox = vox_client.VoxClient(api_key="vxk_test", http_client=http_client)
+    first = vox.locations("vless")
+    second = vox.locations("vless")
+    assert first is second
+    assert len(requests) == 1
+    # A different protocol must not reuse the vless cache entry.
+    vox.locations("vmess")
+    assert len(requests) == 2
+
+
+def test_vox_config_requires_a_usable_profile_string():
+    def handler(method, url, headers, params, json):
+        request = httpx.Request(method, url)
+        if method == "POST":
+            return httpx.Response(200, json={"user": {"external_id": "x"}}, request=request)
+        return httpx.Response(200, json={"config": ""}, request=request)
+
+    vox = vox_client.VoxClient(api_key="vxk_test", http_client=FakeHttpClient(handler))
+    with pytest.raises(vox_client.HTTPException) as exc_info:
+        vox.config("nova_" + "a" * 64, "de-frankfurt", "vless")
+    assert exc_info.value.status_code == 502
+    assert exc_info.value.detail == "Vox API did not return a usable configuration"
+
+
+def test_vox_external_id_is_stable_per_device():
+    device_id = "abc123" + "0" * 58
+    assert vox_client.VoxClient.external_id(device_id) == f"nova_{device_id}"
+
+
+def test_vox_config_route_rejects_invalid_location_identifiers(client):
+    token = _approved_client_token(client, "f" * 64)
+    response = client.get(
+        "/api/v1/vox/config?location=Not_A_Valid_Location&protocol=vless",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Invalid Vox location identifier"
+
+
+def test_vox_config_route_rejects_out_of_range_device_numbers(client):
+    token = _approved_client_token(client, "f" * 64)
+    response = client.get(
+        "/api/v1/vox/config?location=de-frankfurt&device=3",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert response.status_code == 422
+
+
+def test_vox_locations_are_public_metadata_without_authentication(client, monkeypatch):
+    def fake_request(method, url, *, headers, params=None, json=None, timeout=None):
+        request = httpx.Request(method, url)
+        return httpx.Response(200, json={"locations": [{"id": "de-frankfurt"}]}, request=request)
+
+    monkeypatch.setattr(vox_client.httpx, "request", fake_request)
+    response = client.get("/api/v1/vox/locations?protocol=vless")
+    assert response.status_code == 200
+    assert response.json()["locations"][0]["id"] == "de-frankfurt"
