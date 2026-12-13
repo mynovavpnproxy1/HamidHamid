@@ -138,10 +138,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 _settingsCard([
                   _comingSoonRow(
                     icon: Icons.person_add_alt_1_rounded,
-                    title: _fa ? 'عضو شدن' : 'Join',
+                    title: _fa ? 'خرید اشتراک' : 'Buy subscription',
                     subtitle: _fa
-                        ? 'ساخت و مدیریت حساب کاربری به‌زودی'
-                        : 'Account creation and management coming soon',
+                        ? 'خرید اشتراک در آینده فعال می‌شود'
+                        : 'Subscription purchases will be available soon',
                   ),
                 ]),
                 _sectionTitle(_fa ? 'شبکه' : 'Network'),
