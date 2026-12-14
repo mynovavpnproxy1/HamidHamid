@@ -60,14 +60,25 @@ jobs:
         run: python -m pytest -q
 
   android:
-    name: Flutter checks and Android debug build
+    name: Flutter checks and signed Android release
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: app
+    env:
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/nova-release.jks
+      API_BASE_URL: ${{ vars.API_BASE_URL || 'https://nova-vpn-clinet-db.onrender.com' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -90,6 +101,25 @@ jobs:
             echo "::error::Android app Gradle file was not generated."
             exit 1
           fi
+      - name: Set Android launcher display name
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          if not manifest.is_file():
+              raise SystemExit("AndroidManifest.xml was not generated.")
+          android = "http://schemas.android.com/apk/res/android"
+          ET.register_namespace("android", android)
+          tree = ET.parse(manifest)
+          application = tree.getroot().find("application")
+          if application is None:
+              raise SystemExit("AndroidManifest.xml has no application element.")
+          application.set(f"{{{android}}}label", "NOVA VPN")
+          tree.write(manifest, encoding="utf-8", xml_declaration=True)
+          PY
       - name: Configure Git authentication for private Xray dependency
         env:
           V2RAY_REPO_TOKEN: ${{ secrets.V2RAY_REPO_TOKEN }}
@@ -100,6 +130,54 @@ jobs:
             exit 1
           fi
           git config --global url."https://x-access-token:${V2RAY_REPO_TOKEN}@github.com/".insteadOf "https://github.com/"
+      - name: Decode and validate personal NOVA signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "::error::One or more personal Android signing secrets are missing."
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+          test -s "$ANDROID_KEYSTORE_PATH"
+          keytool -list -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          echo "Personal NOVA signing keystore and alias validated."
+      - name: Configure Gradle for personal release signing
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path("android/app/build.gradle.kts")
+          if not path.is_file():
+              raise SystemExit("Android Kotlin Gradle file is missing.")
+          source = path.read_text()
+          if "android {\n" not in source:
+              raise SystemExit("Could not locate the Android Gradle block.")
+          signing = '''android {
+              signingConfigs {
+                  create("release") {
+                      storeFile = file(System.getenv("ANDROID_KEYSTORE_PATH"))
+                      storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+          '''
+          source = source.replace("android {\n", signing, 1)
+          source, count = re.subn(
+              r'(?m)^(\s*)signingConfig = signingConfigs\.getByName\("debug"\)\s*$',
+              r'\1signingConfig = signingConfigs.getByName("release")',
+              source,
+              count=1,
+          )
+          if count != 1:
+              raise SystemExit("Release build type was not found; refusing to build with debug signing.")
+          path.write_text(source)
+          PY
       - name: Resolve dependencies
         run: flutter pub get
       - name: Check Dart formatting
@@ -117,18 +195,51 @@ jobs:
         run: |
           cd android
           ./gradlew :flutter_v2ray_client:testDebugUnitTest
-      - name: Build Android debug APK
-        env:
-          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://nova-vpn-clinet-db.onrender.com' }}
+      - name: Validate exact release version and HTTPS API
+        shell: bash
         run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          text = Path("pubspec.yaml").read_text()
+          match = re.search(r"(?m)^version:\s*(\d+\.\d+\.\d+)\+(\d+)\s*$", text)
+          if not match or match.group(1) != "0.1.4" or int(match.group(2)) != 2132:
+              raise SystemExit("Expected exact release version 0.1.4+2132.")
+          print("Release version validated: 0.1.4+2132")
+          PY
           if [[ "$API_BASE_URL" != https://* ]]; then
             echo "::error::API_BASE_URL must use HTTPS."
             exit 1
           fi
-          flutter build apk --debug --dart-define=API_BASE_URL="$API_BASE_URL"
-      - name: Upload debug APK
+      - name: Build signed Android release APK
+        run: flutter build apk --release --dart-define=API_BASE_URL="$API_BASE_URL"
+      - name: Verify package, exact version, and personal signing certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          test -s "$APK"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$AAPT"
+          test -x "$APKSIGNER"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          printf '%s\n' "$BADGING" | grep -F "package: name='com.novavpn.app'"
+          printf '%s\n' "$BADGING" | grep -F "versionCode='2132'"
+          printf '%s\n' "$BADGING" | grep -F "versionName='0.1.4'"
+          "$APKSIGNER" verify --verbose "$APK"
+          ACTUAL_SHA1="$("$APKSIGNER" verify --print-certs "$APK" | sed -n 's/.*certificate SHA-1 digest: //p' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          EXPECTED_SHA1="6ec31845b58003324b84d2dce2b2818d021a4b9c"
+          if [ "$ACTUAL_SHA1" != "$EXPECTED_SHA1" ]; then
+            echo "::error::Personal signing certificate mismatch. Actual SHA-1: $ACTUAL_SHA1"
+            exit 1
+          fi
+          echo "Verified com.novavpn.app 0.1.4+2132 with the personal NOVA signing certificate."
+      - name: Upload signed NOVA VPN APK
         uses: actions/upload-artifact@v4
         with:
-          name: nova-vpn-debug-apk
-          path: app/build/app/outputs/flutter-apk/app-debug.apk
+          name: nova-vpn-signed-release-0.1.4-2132
+          path: app/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+          retention-days: 14
