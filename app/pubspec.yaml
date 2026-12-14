@@ -29,4 +29,4 @@ flutter:
   assets:
     - assets/brand/nova_logo_dark.jpg
     - assets/brand/nova_logo_new.jpg
-# Release APK is signed and certificate-verified by the NOVA VPN CI workflow.
+# Personal signing release: 0.1.4+2132; certificate fingerprint is verified by NOVA VPN CI.
