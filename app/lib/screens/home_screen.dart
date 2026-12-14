@@ -521,9 +521,7 @@ class _HomeScreenState extends State<HomeScreen>
                   ),
                   child: ClipOval(
                     child: Image.asset(
-                      _lightTheme
-                          ? 'assets/brand/nova_logo_new.jpg'
-                          : 'assets/brand/nova_logo_dark.jpg',
+                      'assets/brand/nova_logo_new.jpg',
                       width: 206,
                       height: 206,
                       fit: BoxFit.cover,
