@@ -1,4 +1,5 @@
 import 'dart:math';
+
 import 'package:crypto/crypto.dart';
 
 import '../storage/secure_storage_service.dart';
@@ -19,9 +20,5 @@ class DeviceService {
 
     await _storage.writeDeviceId(id);
     return id;
-  }
-
-  Future<void> clear() async {
-    await _storage.clearDeviceId();
   }
 }

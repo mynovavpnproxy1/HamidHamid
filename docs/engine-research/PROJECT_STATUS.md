@@ -1,6 +1,6 @@
 # NovaVPN / Nova Engine — Project Status
 
-Last updated: 2026-11-25
+Last updated: 2026-12-14
 Canonical tracking file: this document. Update it after every verified milestone; never mark work complete without evidence.
 
 ## Current objective
@@ -160,9 +160,16 @@ Upstream AndroidLibXrayLite declares LGPL-3.0 and the referenced Xray-core sourc
 ### UI regression repair — 2026-11-25
 - Restored the approved NOVA UI from the isolated `ui/jumpjump-reference` branch into the active app without replacing the current verified VPN service or its HTTPS data-plane gate.
 - Restored the horizontal pill-style connect control, theme-aware NOVA logo assets (light/dark), server-selection/favorites UI, and the dedicated settings screen. Restored storage for theme, favorites, and recent servers.
-- Settings entries retained: «عضو شدن»، «تونل برنامه‌های گوشی»، theme, language list, contact, FAQ, privacy, terms, and app version. The join/per-app options are marked coming soon; no nonfunctional actions are presented as implemented.
+- Settings entries retained: «عضو شدن»، «تونل برنامه‌های گوشی»، theme, language list, contact, FAQ, privacy, terms, and app version. Per-app VPN and the searchable language picker are now functional; the join/contact/FAQ/privacy/terms options remain marked coming soon because no backend or published policy exists yet.
 - Fixed native status handling: repeated CONNECTED events no longer demote an already data-plane-verified session to Connecting; late CONNECTED/CONNECTING events also cannot overwrite a Disconnecting state. Restored sessions still require `verifyActiveDataPlane()`; ping refresh starts only after verification.
 - Main app commits: `dd6b0b2d0a6125b56445a440750ce9bf767dbcf4` (UI + state repair) and `863d2afeba9ba2ef5d036b838cdcdc3259021f6d` (late disconnect-event guard).
 - GitHub fetches verified the changed source files, both logo assets, and that the current `vpn_service.dart` data-plane implementation was preserved.
 - CI runs `45601917958`/`45602001694` (NOVA VPN CI) and `45601917962`/`45602001498` (CodeQL) both failed before runner assignment: zero steps, blank runner name, and no logs. The latter pair corresponds to final app commit `863d2afeba9ba2ef5d036b838cdcdc3259021f6d`. This matches the previously observed account-level Actions execution block; it does not establish a source-code failure. No new APK artifact, successful CI, or physical-device test is claimed.
 - Next gate: resolve GitHub Actions runner/billing eligibility, then run Flutter formatting/analyzer/tests and the Android debug build. After a build, install on a physical device and verify stable status, real traffic, DNS/IPv6 behavior, and disconnect/reconnect.
+
+### App settings and disconnect repair — 2026-12-14
+- Added a per-app VPN settings screen backed by the `installed_apps` plugin. Selected packages are persisted, and the complement of the selection is passed to the Xray engine as `blockedApps`; WireGuard profiles do not receive this list because the WireGuard plugin has no equivalent per-app API.
+- Replaced the inline language dropdown with a searchable picker covering the full `appLanguages` catalog. Persian/English strings remain the only complete translations; other languages keep their native name, text direction, and an English fallback.
+- Added an explicit disconnect-intent guard (`ConnectionSession`). Late native `CONNECTED` events can no longer move the UI back to Connected after a user disconnect, and `VpnService.disconnect()` now retries a dropped stop command and serializes concurrent disconnect calls.
+- Removed dead code: unused recent-server storage, unused `AuthService` token/logout/close helpers, and unused `DeviceService.clear()`.
+- Added tests for the language catalog, connection intent guard, per-app allowlist complement, and storage normalization. A temporary standalone Dart SDK was used for formatting and focused type checks; Flutter analysis/tests and the Android build remain CI gates.

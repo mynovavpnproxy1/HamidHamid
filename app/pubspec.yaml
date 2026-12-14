@@ -13,6 +13,10 @@ dependencies:
   flutter_secure_storage: ^9.2.4
   http: ^1.2.2
   shared_preferences: ^2.3.2
+  installed_apps:
+    git:
+      url: https://github.com/sharmadhiraj/installed_apps.git
+      ref: 9b3d621dd857738b905fc06c12e9f8beecbffe86
   flutter_v2ray_client:
     git:
       url: https://github.com/mynovavpnproxy1/flutter_v2ray_client.git
@@ -22,7 +26,6 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^4.0.0
 
 flutter:
   uses-material-design: true
