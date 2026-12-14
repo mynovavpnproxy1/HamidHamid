@@ -2,6 +2,12 @@
 
 The user-facing app has a single Connect/Disconnect control; it does not display raw profiles or provide configuration-management UI. The owner manages profiles through the separate backend `/admin` dashboard.
 
+## Settings
+
+- **Per-app VPN**: opens the installed-app list and stores the apps that should use the VPN. On the next connection the remaining launchable user apps are passed to the Xray engine as `blockedApps`. The Android package query permission is supplied by the `installed_apps` plugin.
+- **Language**: opens a searchable picker covering the language list in `lib/l10n/app_language.dart`. Persian and English have full UI strings; other selections keep the native language name and correct text direction while using English as a fallback until translations are added.
+- **One-tap disconnect**: the Home screen tracks the user's disconnect intent separately from native engine events. A late `CONNECTED` callback can no longer revive the session after the user disconnects, and the service retries a dropped stop command before reporting failure.
+
 ## Android setup
 
 Install Flutter and the Android SDK. From this directory:

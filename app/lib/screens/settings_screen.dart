@@ -1,6 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../l10n/app_language.dart';
 import '../services/storage_service.dart';
+import 'language_screen.dart';
+import 'per_app_vpn_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -11,10 +16,14 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   final _storage = StorageService();
-  String _language = 'fa';
+  String _language = defaultLanguageCode;
   bool _lightTheme = false;
+  bool _perAppVpnEnabled = false;
+  int _selectedAppCount = 0;
 
-  bool get _fa => _language == 'fa';
+  bool get _fa => usesPersianText(_language);
+  TextDirection get _textDirection =>
+      isRtlLanguage(_language) ? TextDirection.rtl : TextDirection.ltr;
 
   @override
   void initState() {
@@ -25,6 +34,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _storage.readLightTheme().then((value) {
       if (mounted) setState(() => _lightTheme = value);
     });
+    unawaited(_loadPerAppState());
+  }
+
+  Future<void> _loadPerAppState() async {
+    final enabled = await _storage.readPerAppVpnEnabled();
+    final selected = await _storage.readPerAppVpnApps();
+    if (mounted) {
+      setState(() {
+        _perAppVpnEnabled = enabled;
+        _selectedAppCount = selected.length;
+      });
+    }
   }
 
   Widget _sectionTitle(String title) => Padding(
@@ -45,9 +66,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _lightTheme ? const Color(0xFFFFFFFF) : const Color(0xFF191820),
           borderRadius: BorderRadius.circular(17),
           border: Border.all(
-              color: _lightTheme
-                  ? const Color(0xFFD8E3F0)
-                  : const Color(0xFF2B2933)),
+            color:
+                _lightTheme ? const Color(0xFFD8E3F0) : const Color(0xFF2B2933),
+          ),
         ),
         child: Column(children: children),
       );
@@ -63,27 +84,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: Text(
           title,
           style: TextStyle(
-              color: _lightTheme
-                  ? const Color(0xFF314762)
-                  : const Color(0xFFB4B2BD),
-              fontSize: 13,
-              fontWeight: FontWeight.w600),
+            color:
+                _lightTheme ? const Color(0xFF314762) : const Color(0xFFB4B2BD),
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         subtitle: Text(
           subtitle,
           style: TextStyle(
-              color: _lightTheme
-                  ? const Color(0xFF71839B)
-                  : const Color(0xFF777580),
-              fontSize: 10),
+            color:
+                _lightTheme ? const Color(0xFF71839B) : const Color(0xFF777580),
+            fontSize: 10,
+          ),
         ),
         trailing: Text(
           _fa ? 'به‌زودی' : 'Soon',
           style: TextStyle(
-              color: _lightTheme
-                  ? const Color(0xFF8192A8)
-                  : const Color(0xFF66646F),
-              fontSize: 9),
+            color:
+                _lightTheme ? const Color(0xFF8192A8) : const Color(0xFF66646F),
+            fontSize: 9,
+          ),
         ),
         dense: true,
       );
@@ -93,15 +114,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted) setState(() => _lightTheme = value);
   }
 
-  Future<void> _changeLanguage(String? value) async {
-    if (value == null) return;
-    await _storage.writeLanguage(value);
-    if (mounted) setState(() => _language = value);
+  Future<void> _openLanguage() async {
+    final selected = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => LanguageScreen(selectedCode: _language),
+      ),
+    );
+    if (!mounted || selected == null) return;
+    await _storage.writeLanguage(selected);
+    if (mounted) setState(() => _language = selected);
+  }
+
+  Future<void> _openPerAppVpn() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => PerAppVpnScreen(language: _language)),
+    );
+    if (mounted) await _loadPerAppState();
   }
 
   @override
   Widget build(BuildContext context) => Directionality(
-        textDirection: _fa ? TextDirection.rtl : TextDirection.ltr,
+        textDirection: _textDirection,
         child: Scaffold(
           backgroundColor:
               _lightTheme ? const Color(0xFFF2F6FC) : const Color(0xFF100F15),
@@ -114,8 +147,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     IconButton(
                       tooltip: _fa ? 'بستن' : 'Close',
                       onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close_rounded,
-                          color: Color(0xFFB8B6C1)),
+                      icon: const Icon(
+                        Icons.close_rounded,
+                        color: Color(0xFFB8B6C1),
+                      ),
                     ),
                     const Spacer(),
                     Text(
@@ -127,11 +162,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ),
                     const SizedBox(width: 9),
-                    Icon(Icons.tune_rounded,
-                        color: _lightTheme
-                            ? const Color(0xFF49688F)
-                            : const Color(0xFFE0DFE6),
-                        size: 20),
+                    Icon(
+                      Icons.tune_rounded,
+                      color: _lightTheme
+                          ? const Color(0xFF49688F)
+                          : const Color(0xFFE0DFE6),
+                      size: 20,
+                    ),
                   ],
                 ),
                 _sectionTitle(_fa ? 'حساب کاربری' : 'Account'),
@@ -146,12 +183,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ]),
                 _sectionTitle(_fa ? 'شبکه' : 'Network'),
                 _settingsCard([
-                  _comingSoonRow(
-                    icon: Icons.call_split_rounded,
-                    title: _fa ? 'تونل برنامه‌های گوشی' : 'Per-app VPN',
-                    subtitle: _fa
-                        ? 'انتخاب برنامه‌هایی که از VPN استفاده می‌کنند'
-                        : 'Choose which phone apps use the VPN',
+                  ListTile(
+                    leading: const Icon(
+                      Icons.call_split_rounded,
+                      color: Color(0xFF7EA6FF),
+                      size: 20,
+                    ),
+                    title: Text(
+                      _fa ? 'تونل برنامه‌های گوشی' : 'Per-app VPN',
+                      style: TextStyle(
+                        color: _lightTheme
+                            ? const Color(0xFF263B59)
+                            : const Color(0xFFE0DFE7),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    subtitle: Text(
+                      !_perAppVpnEnabled
+                          ? (_fa ? 'خاموش' : 'Off')
+                          : _selectedAppCount == 0
+                              ? (_fa
+                                  ? 'روشن — برنامه‌ای انتخاب نشده است'
+                                  : 'On — no apps selected yet')
+                              : (_fa
+                                  ? 'روشن — $_selectedAppCount برنامه از VPN استفاده می‌کند'
+                                  : 'On — $_selectedAppCount apps use the VPN'),
+                      style: TextStyle(
+                        color: _lightTheme
+                            ? const Color(0xFF71839B)
+                            : const Color(0xFF9A98A5),
+                        fontSize: 10,
+                      ),
+                    ),
+                    trailing: const Icon(
+                      Icons.chevron_right_rounded,
+                      color: Color(0xFF777580),
+                      size: 20,
+                    ),
+                    onTap: _openPerAppVpn,
+                    dense: true,
                   ),
                 ]),
                 _sectionTitle(_fa ? 'نمایش' : 'Appearance'),
@@ -194,82 +265,44 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 _sectionTitle(_fa ? 'برنامه' : 'Application'),
                 _settingsCard([
                   ListTile(
-                    leading: const Icon(Icons.language_rounded,
-                        color: Color(0xFF7EA6FF), size: 20),
+                    leading: const Icon(
+                      Icons.language_rounded,
+                      color: Color(0xFF7EA6FF),
+                      size: 20,
+                    ),
                     title: Text(
                       _fa ? 'زبان' : 'Language',
                       style: TextStyle(
-                          color: _lightTheme
-                              ? const Color(0xFF263B59)
-                              : const Color(0xFFE0DFE7),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700),
+                        color: _lightTheme
+                            ? const Color(0xFF263B59)
+                            : const Color(0xFFE0DFE7),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                    trailing: DropdownButton<String>(
-                      value: _language,
-                      dropdownColor: _lightTheme
-                          ? const Color(0xFFFFFFFF)
-                          : const Color(0xFF24222B),
-                      underline: const SizedBox.shrink(),
+                    subtitle: Text(
+                      languageName(_language),
                       style: TextStyle(
-                          color: _lightTheme
-                              ? const Color(0xFF263B59)
-                              : const Color(0xFFE0DFE7),
-                          fontSize: 12),
-                      items: const [
-                        DropdownMenuItem(value: 'fa', child: Text('فارسی')),
-                        DropdownMenuItem(value: 'en', child: Text('English')),
-                        DropdownMenuItem(value: 'ar', child: Text('العربية')),
-                        DropdownMenuItem(value: 'tr', child: Text('Türkçe')),
-                        DropdownMenuItem(
-                            value: 'az', child: Text('Azərbaycan')),
-                        DropdownMenuItem(value: 'ur', child: Text('اردو')),
-                        DropdownMenuItem(value: 'hi', child: Text('हिन्दी')),
-                        DropdownMenuItem(value: 'bn', child: Text('বাংলা')),
-                        DropdownMenuItem(value: 'zh', child: Text('中文')),
-                        DropdownMenuItem(value: 'ja', child: Text('日本語')),
-                        DropdownMenuItem(value: 'ko', child: Text('한국어')),
-                        DropdownMenuItem(
-                            value: 'id', child: Text('Bahasa Indonesia')),
-                        DropdownMenuItem(
-                            value: 'ms', child: Text('Bahasa Melayu')),
-                        DropdownMenuItem(value: 'th', child: Text('ไทย')),
-                        DropdownMenuItem(
-                            value: 'vi', child: Text('Tiếng Việt')),
-                        DropdownMenuItem(value: 'tl', child: Text('Filipino')),
-                        DropdownMenuItem(value: 'ru', child: Text('Русский')),
-                        DropdownMenuItem(
-                            value: 'uk', child: Text('Українська')),
-                        DropdownMenuItem(value: 'de', child: Text('Deutsch')),
-                        DropdownMenuItem(value: 'fr', child: Text('Français')),
-                        DropdownMenuItem(value: 'es', child: Text('Español')),
-                        DropdownMenuItem(value: 'pt', child: Text('Português')),
-                        DropdownMenuItem(value: 'it', child: Text('Italiano')),
-                        DropdownMenuItem(
-                            value: 'nl', child: Text('Nederlands')),
-                        DropdownMenuItem(value: 'pl', child: Text('Polski')),
-                        DropdownMenuItem(value: 'sv', child: Text('Svenska')),
-                        DropdownMenuItem(value: 'no', child: Text('Norsk')),
-                        DropdownMenuItem(value: 'da', child: Text('Dansk')),
-                        DropdownMenuItem(value: 'fi', child: Text('Suomi')),
-                        DropdownMenuItem(value: 'el', child: Text('Ελληνικά')),
-                        DropdownMenuItem(value: 'he', child: Text('עברית')),
-                        DropdownMenuItem(value: 'fa-AF', child: Text('دری')),
-                        DropdownMenuItem(value: 'sw', child: Text('Kiswahili')),
-                        DropdownMenuItem(value: 'ro', child: Text('Română')),
-                        DropdownMenuItem(value: 'cs', child: Text('Čeština')),
-                        DropdownMenuItem(value: 'hu', child: Text('Magyar')),
-                        DropdownMenuItem(value: 'sr', child: Text('Српски')),
-                      ],
-                      onChanged: _changeLanguage,
+                        color: _lightTheme
+                            ? const Color(0xFF71839B)
+                            : const Color(0xFF9A98A5),
+                        fontSize: 10,
+                      ),
                     ),
+                    trailing: const Icon(
+                      Icons.chevron_right_rounded,
+                      color: Color(0xFF777580),
+                      size: 20,
+                    ),
+                    onTap: _openLanguage,
                     dense: true,
                   ),
                   Divider(
-                      height: 1,
-                      color: _lightTheme
-                          ? const Color(0xFFD8E3F0)
-                          : const Color(0xFF2B2933)),
+                    height: 1,
+                    color: _lightTheme
+                        ? const Color(0xFFD8E3F0)
+                        : const Color(0xFF2B2933),
+                  ),
                   _comingSoonRow(
                     icon: Icons.mail_outline_rounded,
                     title: _fa ? 'تماس با ما' : 'Contact us',
@@ -278,10 +311,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         : 'An official contact channel has not been configured',
                   ),
                   Divider(
-                      height: 1,
-                      color: _lightTheme
-                          ? const Color(0xFFD8E3F0)
-                          : const Color(0xFF2B2933)),
+                    height: 1,
+                    color: _lightTheme
+                        ? const Color(0xFFD8E3F0)
+                        : const Color(0xFF2B2933),
+                  ),
                   _comingSoonRow(
                     icon: Icons.help_outline_rounded,
                     title: _fa ? 'سؤالات متداول' : 'Frequently asked questions',
@@ -290,10 +324,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         : 'The app guide is being prepared',
                   ),
                   Divider(
-                      height: 1,
-                      color: _lightTheme
-                          ? const Color(0xFFD8E3F0)
-                          : const Color(0xFF2B2933)),
+                    height: 1,
+                    color: _lightTheme
+                        ? const Color(0xFFD8E3F0)
+                        : const Color(0xFF2B2933),
+                  ),
                   _comingSoonRow(
                     icon: Icons.privacy_tip_outlined,
                     title: _fa ? 'سیاست حفظ حریم خصوصی' : 'Privacy policy',
@@ -302,10 +337,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         : 'Must be completed before public release',
                   ),
                   Divider(
-                      height: 1,
-                      color: _lightTheme
-                          ? const Color(0xFFD8E3F0)
-                          : const Color(0xFF2B2933)),
+                    height: 1,
+                    color: _lightTheme
+                        ? const Color(0xFFD8E3F0)
+                        : const Color(0xFF2B2933),
+                  ),
                   _comingSoonRow(
                     icon: Icons.description_outlined,
                     title: _fa ? 'شرایط استفاده از خدمات' : 'Terms of service',
@@ -314,22 +350,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         : 'Must be completed before public release',
                   ),
                   Divider(
-                      height: 1,
-                      color: _lightTheme
-                          ? const Color(0xFFD8E3F0)
-                          : const Color(0xFF2B2933)),
+                    height: 1,
+                    color: _lightTheme
+                        ? const Color(0xFFD8E3F0)
+                        : const Color(0xFF2B2933),
+                  ),
                   ListTile(
                     enabled: false,
-                    leading: const Icon(Icons.info_outline_rounded,
-                        color: Color(0xFF777580), size: 20),
+                    leading: const Icon(
+                      Icons.info_outline_rounded,
+                      color: Color(0xFF777580),
+                      size: 20,
+                    ),
                     title: Text(
                       _fa ? 'نسخه برنامه' : 'App version',
                       style: const TextStyle(
-                          color: Color(0xFFB4B2BD), fontSize: 13),
+                        color: Color(0xFFB4B2BD),
+                        fontSize: 13,
+                      ),
                     ),
-                    trailing: const Text('0.1.0',
-                        style:
-                            TextStyle(color: Color(0xFF777580), fontSize: 11)),
+                    trailing: const Text(
+                      '0.1.0',
+                      style: TextStyle(color: Color(0xFF777580), fontSize: 11),
+                    ),
                     dense: true,
                   ),
                 ]),

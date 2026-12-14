@@ -1,10 +1,14 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_v2ray_client/flutter_v2ray.dart';
 
+import '../l10n/app_language.dart';
 import '../models/vpn_server.dart';
 import '../services/api_service.dart';
 import '../services/connection_failover.dart';
+import '../services/connection_session.dart';
+import '../services/per_app_vpn.dart';
 import '../services/storage_service.dart';
 import '../services/vpn_service.dart';
 import 'server_list_screen.dart';
@@ -24,13 +28,15 @@ class _HomeScreenState extends State<HomeScreen>
   final ApiService _api = ApiService();
   final StorageService _storage = StorageService();
   final VpnService _vpn = VpnService();
+  final ConnectionSession _session = ConnectionSession();
+  final PerAppVpnPolicy _perAppVpn = PerAppVpnPolicy();
   late final AnimationController _pulseController;
 
   StreamSubscription<V2RayStatus>? _statusSubscription;
   _ConnectionUi _connection = _ConnectionUi.disconnected;
   VpnServer? _activeServer;
   VpnServer? _preferredServer;
-  String _language = 'fa';
+  String _language = defaultLanguageCode;
   bool _lightTheme = false;
   String _duration = '00:00:00';
   int _uploadSpeed = 0;
@@ -47,8 +53,10 @@ class _HomeScreenState extends State<HomeScreen>
   int _currentAttempt = 0;
   int _attemptCount = 0;
 
-  bool get _fa => _language == 'fa';
+  bool get _fa => usesPersianText(_language);
   bool get _connected => _connection == _ConnectionUi.connected;
+  TextDirection get _textDirection =>
+      isRtlLanguage(_language) ? TextDirection.rtl : TextDirection.ltr;
 
   @override
   void initState() {
@@ -69,17 +77,21 @@ class _HomeScreenState extends State<HomeScreen>
 
   void _onEngineStatus(V2RayStatus status) {
     if (!mounted) return;
-    final nativeConnected = status.state.toUpperCase() == 'CONNECTED';
+    final state = status.state.toUpperCase();
+    final nativeConnected = state == 'CONNECTED';
+    _session.recordEngineState(state);
+    final ignoreConnectEvent = _session.shouldIgnoreConnectEvent;
     setState(() {
       _uploadSpeed = status.uploadSpeed;
       _downloadSpeed = status.downloadSpeed;
       _uploadedBytes = status.upload;
       _downloadedBytes = status.download;
-      switch (status.state.toUpperCase()) {
+      switch (state) {
         case 'CONNECTED':
           // Native CONNECTED is not enough: the service-level HTTPS probe
           // must finish before the UI reports a working VPN session.
-          if (_connection != _ConnectionUi.connected &&
+          if (!ignoreConnectEvent &&
+              _connection != _ConnectionUi.connected &&
               _connection != _ConnectionUi.disconnecting) {
             _connection = _ConnectionUi.connecting;
             _message =
@@ -88,7 +100,8 @@ class _HomeScreenState extends State<HomeScreen>
           _duration = status.duration;
           break;
         case 'CONNECTING':
-          if (_connection != _ConnectionUi.connected &&
+          if (!ignoreConnectEvent &&
+              _connection != _ConnectionUi.connected &&
               _connection != _ConnectionUi.disconnecting) {
             _connection = _ConnectionUi.connecting;
           }
@@ -122,6 +135,7 @@ class _HomeScreenState extends State<HomeScreen>
     // Restored sessions must pass the same data-plane gate. A fresh
     // connection is already being verified inside VpnService.connect().
     if (nativeConnected &&
+        !ignoreConnectEvent &&
         !_busy &&
         !_connected &&
         !_restoredVerificationRunning) {
@@ -133,13 +147,14 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void> _verifyRestoredConnection() async {
     try {
       await _vpn.verifyActiveDataPlane();
-      if (!mounted || _busy) return;
+      if (!mounted || _busy || _session.shouldIgnoreConnectEvent) return;
       setState(() {
         _connection = _ConnectionUi.connected;
         _message = null;
       });
       unawaited(_refreshConnectedPing());
     } catch (_) {
+      _session.requestDisconnect();
       try {
         await _vpn.disconnect();
       } catch (_) {
@@ -199,9 +214,7 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void> _chooseServer() async {
     if (_busy || _connected) return;
     final selected = await Navigator.of(context).push<VpnServer>(
-      MaterialPageRoute(
-        builder: (_) => ServerListScreen(language: _language),
-      ),
+      MaterialPageRoute(builder: (_) => ServerListScreen(language: _language)),
     );
     if (!mounted) return;
     if (selected == null) {
@@ -227,7 +240,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   Future<void> _toggleConnection() async {
     if (_busy) return;
-    if (_connected) {
+    if (_session.shouldDisconnectOnTap(_connected)) {
       await _disconnect();
     } else {
       await _connectWithFallback();
@@ -235,6 +248,7 @@ class _HomeScreenState extends State<HomeScreen>
   }
 
   Future<void> _disconnect() async {
+    _session.requestDisconnect();
     setState(() {
       _busy = true;
       _connection = _ConnectionUi.disconnecting;
@@ -242,6 +256,7 @@ class _HomeScreenState extends State<HomeScreen>
     });
     try {
       await _vpn.disconnect();
+      _session.markDisconnected();
       if (mounted) {
         setState(() {
           _connection = _ConnectionUi.disconnected;
@@ -250,6 +265,7 @@ class _HomeScreenState extends State<HomeScreen>
         });
       }
     } catch (_) {
+      _session.recordEngineState(_vpn.currentStatus.state);
       if (mounted) {
         setState(() {
           _connection = _ConnectionUi.error;
@@ -263,6 +279,7 @@ class _HomeScreenState extends State<HomeScreen>
 
   Future<void> _connectWithFallback() async {
     _cancelRequested = false;
+    _session.beginConnect();
     setState(() {
       _busy = true;
       _failoverRunning = true;
@@ -317,10 +334,12 @@ class _HomeScreenState extends State<HomeScreen>
       final countryServers = selectedCountryCode == null
           ? servers
           : servers
-              .where((server) =>
-                  server.locationVerified &&
-                  server.countryCode == selectedCountryCode &&
-                  sameSelectedCity(server))
+              .where(
+                (server) =>
+                    server.locationVerified &&
+                    server.countryCode == selectedCountryCode &&
+                    sameSelectedCity(server),
+              )
               .toList();
       if (countryServers.isEmpty) {
         setState(() {
@@ -336,6 +355,10 @@ class _HomeScreenState extends State<HomeScreen>
         ...countryServers.where((server) => server.id != preferredId),
       ];
       _attemptCount = candidates.length;
+
+      final blockedApps = await _perAppVpn.blockedAppsForConnection();
+      if (_cancelRequested) throw const _ConnectionCancelledException();
+      if (!mounted) return;
 
       final connectedServer = await connectWithFallback<VpnServer>(
         candidates: candidates,
@@ -359,7 +382,11 @@ class _HomeScreenState extends State<HomeScreen>
           if (_cancelRequested) throw const _ConnectionCancelledException();
           final profile = await _api.fetchServerConfig(server.id);
           if (_cancelRequested) throw const _ConnectionCancelledException();
-          await _vpn.connect(profile: profile, remark: server.name);
+          await _vpn.connect(
+            profile: profile,
+            remark: server.name,
+            blockedApps: blockedApps,
+          );
         },
       );
 
@@ -462,6 +489,7 @@ class _HomeScreenState extends State<HomeScreen>
   Future<void> _cancelConnection() async {
     if (!_busy || _connection != _ConnectionUi.connecting) return;
     _cancelRequested = true;
+    _session.requestDisconnect();
     if (mounted) {
       setState(() {
         _message = _fa ? 'در حال لغو اتصال…' : 'Cancelling connection…';
@@ -491,12 +519,16 @@ class _HomeScreenState extends State<HomeScreen>
                   IconButton(
                     tooltip: _fa ? 'لغو اتصال' : 'Cancel connection',
                     onPressed: _cancelConnection,
-                    icon: const Icon(Icons.close_rounded,
-                        color: Color(0xFFB8B7C0)),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: Color(0xFFB8B7C0),
+                    ),
                   ),
                   const Spacer(),
-                  const Text('NOVA VPN  ·  0.1.0',
-                      style: TextStyle(color: Color(0xFF686773), fontSize: 10)),
+                  const Text(
+                    'NOVA VPN  ·  0.1.0',
+                    style: TextStyle(color: Color(0xFF686773), fontSize: 10),
+                  ),
                 ],
               ),
               const Spacer(),
@@ -509,8 +541,10 @@ class _HomeScreenState extends State<HomeScreen>
                   height: 206,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    border:
-                        Border.all(color: const Color(0xFF254A88), width: 1.4),
+                    border: Border.all(
+                      color: const Color(0xFF254A88),
+                      width: 1.4,
+                    ),
                     boxShadow: [
                       BoxShadow(
                         color: const Color(0xFF2D70FF).withValues(alpha: .14),
@@ -532,19 +566,24 @@ class _HomeScreenState extends State<HomeScreen>
                 ),
               ),
               const SizedBox(height: 28),
-              const Text('NOVA VPN',
-                  style: TextStyle(
-                    color: Color(0xFF5E91FF),
-                    fontSize: 27,
-                    fontWeight: FontWeight.w900,
-                    fontStyle: FontStyle.italic,
-                  )),
+              const Text(
+                'NOVA VPN',
+                style: TextStyle(
+                  color: Color(0xFF5E91FF),
+                  fontSize: 27,
+                  fontWeight: FontWeight.w900,
+                  fontStyle: FontStyle.italic,
+                ),
+              ),
               const SizedBox(height: 22),
-              Text(_fa ? 'در حال اتصال' : 'Connecting',
-                  style: const TextStyle(
-                      color: Color(0xFF4C91FF),
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700)),
+              Text(
+                _fa ? 'در حال اتصال' : 'Connecting',
+                style: const TextStyle(
+                  color: Color(0xFF4C91FF),
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
               const SizedBox(height: 8),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -552,14 +591,17 @@ class _HomeScreenState extends State<HomeScreen>
                   Text(
                     selected?.name ?? (_fa ? 'Auto Location' : 'Auto Location'),
                     style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 19,
-                        fontWeight: FontWeight.w700),
+                      color: Colors.white,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   if (selected != null) ...[
                     const SizedBox(width: 9),
-                    Text(_flag(selected.countryCode),
-                        style: const TextStyle(fontSize: 20)),
+                    Text(
+                      _flag(selected.countryCode),
+                      style: const TextStyle(fontSize: 20),
+                    ),
                   ],
                 ],
               ),
@@ -589,15 +631,19 @@ class _HomeScreenState extends State<HomeScreen>
                   _fa
                       ? 'تلاش $_currentAttempt از $_attemptCount'
                       : 'Attempt $_currentAttempt of $_attemptCount',
-                  style:
-                      const TextStyle(color: Color(0xFF85838E), fontSize: 10),
+                  style: const TextStyle(
+                    color: Color(0xFF85838E),
+                    fontSize: 10,
+                  ),
                 ),
               ],
               const Spacer(),
               Container(
                 width: double.infinity,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 15,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFF191820),
                   borderRadius: BorderRadius.circular(14),
@@ -606,8 +652,11 @@ class _HomeScreenState extends State<HomeScreen>
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.hourglass_bottom_rounded,
-                        color: Color(0xFFFFC34D), size: 17),
+                    const Icon(
+                      Icons.hourglass_bottom_rounded,
+                      color: Color(0xFFFFC34D),
+                      size: 17,
+                    ),
                     const SizedBox(width: 9),
                     Flexible(
                       child: Text(
@@ -616,7 +665,9 @@ class _HomeScreenState extends State<HomeScreen>
                             : 'Please stay on this page while connecting',
                         textAlign: TextAlign.center,
                         style: const TextStyle(
-                            color: Color(0xFFFFC34D), fontSize: 11),
+                          color: Color(0xFFFFC34D),
+                          fontSize: 11,
+                        ),
                       ),
                     ),
                   ],
@@ -633,7 +684,7 @@ class _HomeScreenState extends State<HomeScreen>
   Widget build(BuildContext context) {
     if (_connection == _ConnectionUi.connecting) {
       return Directionality(
-        textDirection: _fa ? TextDirection.rtl : TextDirection.ltr,
+        textDirection: _textDirection,
         child: _buildConnectingPage(),
       );
     }
@@ -644,7 +695,7 @@ class _HomeScreenState extends State<HomeScreen>
         : (_fa ? 'Auto Location' : 'Auto Location');
 
     return Directionality(
-      textDirection: _fa ? TextDirection.rtl : TextDirection.ltr,
+      textDirection: _textDirection,
       child: Scaffold(
         backgroundColor:
             _lightTheme ? const Color(0xFFF2F6FC) : const Color(0xFF0B0A10),
@@ -660,7 +711,8 @@ class _HomeScreenState extends State<HomeScreen>
                       onPressed: () async {
                         await Navigator.of(context).push(
                           MaterialPageRoute(
-                              builder: (_) => const SettingsScreen()),
+                            builder: (_) => const SettingsScreen(),
+                          ),
                         );
                         final language = await _storage.readLanguage();
                         final lightTheme = await _storage.readLightTheme();
@@ -671,31 +723,38 @@ class _HomeScreenState extends State<HomeScreen>
                           });
                         }
                       },
-                      icon: const Icon(Icons.tune_rounded,
-                          color: Color(0xFFB9C9E4), size: 25),
+                      icon: const Icon(
+                        Icons.tune_rounded,
+                        color: Color(0xFFB9C9E4),
+                        size: 25,
+                      ),
                     ),
                     const Spacer(),
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Text('NOVA VPN',
-                            style: TextStyle(
-                                color: _lightTheme
-                                    ? const Color(0xFF20334D)
-                                    : const Color(0xFFF0F4FF),
-                                fontSize: 23,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 1.2)),
+                        Text(
+                          'NOVA VPN',
+                          style: TextStyle(
+                            color: _lightTheme
+                                ? const Color(0xFF20334D)
+                                : const Color(0xFFF0F4FF),
+                            fontSize: 23,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1.2,
+                          ),
+                        ),
                         const SizedBox(height: 4),
                         Text(
                           _fa
                               ? 'خصوصی  •  سریع  •  امن'
                               : 'PRIVATE  •  FAST  •  SECURE',
                           style: const TextStyle(
-                              color: Color(0xFF788CAB),
-                              fontSize: 9,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.5),
+                            color: Color(0xFF788CAB),
+                            fontSize: 9,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.5,
+                          ),
                         ),
                       ],
                     ),
@@ -730,9 +789,10 @@ class _HomeScreenState extends State<HomeScreen>
                   Text(
                     _duration,
                     style: const TextStyle(
-                        color: Color(0xFF8F8D99),
-                        fontSize: 11,
-                        fontFeatures: [FontFeature.tabularFigures()]),
+                      color: Color(0xFF8F8D99),
+                      fontSize: 11,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ],
                 const SizedBox(height: 24),
@@ -754,7 +814,7 @@ class _HomeScreenState extends State<HomeScreen>
                               ? const LinearGradient(
                                   colors: [
                                     Color(0xFF477EFF),
-                                    Color(0xFF25C6D5)
+                                    Color(0xFF25C6D5),
                                   ],
                                 )
                               : null,
@@ -830,15 +890,18 @@ class _HomeScreenState extends State<HomeScreen>
                           : const Color(0xFF14131A),
                       borderRadius: BorderRadius.circular(18),
                       border: Border.all(
-                          color: _lightTheme
-                              ? const Color(0xFFD5E0EF)
-                              : const Color(0xFF24232C)),
+                        color: _lightTheme
+                            ? const Color(0xFFD5E0EF)
+                            : const Color(0xFF24232C),
+                      ),
                     ),
                     child: Center(
                       child: Text(
                         _fa ? 'جایگاه تبلیغات NOVA' : 'NOVA ad placement',
                         style: const TextStyle(
-                            color: Color(0xFF45444E), fontSize: 11),
+                          color: Color(0xFF45444E),
+                          fontSize: 11,
+                        ),
                       ),
                     ),
                   ),
@@ -867,11 +930,16 @@ class _HomeScreenState extends State<HomeScreen>
                             child: Text(
                               _fa ? 'انتخاب سرور' : 'Select server',
                               style: const TextStyle(
-                                  color: Color(0xFFAAA8B3), fontSize: 10),
+                                color: Color(0xFFAAA8B3),
+                                fontSize: 10,
+                              ),
                             ),
                           ),
-                          const Icon(Icons.list_alt_rounded,
-                              color: Color(0xFF8C8A96), size: 17),
+                          const Icon(
+                            Icons.list_alt_rounded,
+                            color: Color(0xFF8C8A96),
+                            size: 17,
+                          ),
                         ],
                       ),
                       const SizedBox(height: 8),
@@ -883,7 +951,9 @@ class _HomeScreenState extends State<HomeScreen>
                           onTap: _busy || _connected ? null : _chooseServer,
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 9, vertical: 7),
+                              horizontal: 9,
+                              vertical: 7,
+                            ),
                             child: Row(
                               children: [
                                 IconButton(
@@ -910,16 +980,19 @@ class _HomeScreenState extends State<HomeScreen>
                                     overflow: TextOverflow.ellipsis,
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
-                                        color: _lightTheme
-                                            ? const Color(0xFF243650)
-                                            : const Color(0xFFE9E8EE),
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w700),
+                                      color: _lightTheme
+                                          ? const Color(0xFF243650)
+                                          : const Color(0xFFE9E8EE),
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                                 ),
                                 const SizedBox(width: 8),
-                                Text(_flag(selected?.countryCode),
-                                    style: const TextStyle(fontSize: 22)),
+                                Text(
+                                  _flag(selected?.countryCode),
+                                  style: const TextStyle(fontSize: 22),
+                                ),
                               ],
                             ),
                           ),
@@ -954,7 +1027,9 @@ class _HomeScreenState extends State<HomeScreen>
                               : 'Downloaded: ${_formatBytes(_downloadedBytes)}  ·  Uploaded: ${_formatBytes(_uploadedBytes)}',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
-                              color: Color(0xFF777680), fontSize: 10),
+                            color: Color(0xFF777680),
+                            fontSize: 10,
+                          ),
                         ),
                       ],
                     ],
@@ -974,7 +1049,10 @@ class _HomeScreenState extends State<HomeScreen>
                       _message!,
                       textAlign: TextAlign.center,
                       style: const TextStyle(
-                          color: Color(0xFFFFC5D0), fontSize: 11, height: 1.4),
+                        color: Color(0xFFFFC5D0),
+                        fontSize: 11,
+                        height: 1.4,
+                      ),
                     ),
                   ),
                 ],
@@ -1008,9 +1086,10 @@ class _ConnectionMetric extends StatelessWidget {
         children: [
           Icon(icon, size: 18, color: const Color(0xFF69A0FF)),
           const SizedBox(height: 5),
-          Text(value,
-              style:
-                  const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+          Text(
+            value,
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          ),
           const SizedBox(height: 3),
           Text(label,
               style: const TextStyle(fontSize: 11, color: Colors.white54)),

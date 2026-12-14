@@ -5,8 +5,8 @@
 1. The owner uses the separate `/admin` site and authenticated admin API to add, change, disable, or remove server records.
 2. The Android app requests active display metadata from `GET /api/v1/servers`. Configurations are not part of this response.
 3. On connection, the app registers the device when needed, requests the selected server profile over HTTPS, and keeps the profile transient in memory.
-4. The Android app passes the profile to the pinned `flutter_v2ray_client` engine. The native Xray core receives the Android `VpnService` TUN file descriptor.
-5. The engine's native status stream—not a successful API request—is the source of the UI's connected/disconnected state.
+4. The Android app passes the profile to the pinned `flutter_v2ray_client` engine. The native Xray core receives the Android `VpnService` TUN file descriptor. When per-app VPN is enabled, the selected apps stay in the tunnel and every other launchable user app is passed as the engine's blocked-app list.
+5. The engine's native status stream—not a successful API request—is the source of the UI's connected/disconnected state. The Home screen also tracks an explicit user disconnect intent so late native `CONNECTED` events cannot revive a session the user already stopped.
 
 ## Current implementation status
 

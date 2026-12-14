@@ -1,6 +1,6 @@
 # NOVA VPN build and engine progress log
 
-Last updated: 2026-11-24
+Last updated: 2026-12-14
 
 ## Scope
 
@@ -113,3 +113,11 @@ Follow-up build preparation:
 - Workflow commits: f43291b3305183dc31391020f2a16a275cf32d76 and a2758b8a6fc9602c2dd4097c1f450a96d33f5eff. Both workflow revisions and this progress log are fetched again after commit.
 - GitHub Actions run results could not be obtained from the available commit-run lookup because that endpoint is limited to pull-request-triggered runs. Combined commit status returned no status checks. Therefore no CI success, JUnit pass, APK build, or device traffic result is claimed.
 - Next gate: obtain the actual push-triggered workflow run and inspect job steps/logs; if successful, download and verify the APK artifact, then test it on an Android device using a valid authorized VPN profile.
+
+## Settings and disconnect repair — 2026-12-14
+
+- Implemented per-app VPN settings using the `installed_apps` plugin. The selected Android packages are stored in `SharedPreferences`. At connection time the complement of the selection is passed to `VpnService.connect()` as the Xray engine's `blockedApps` list, so checked apps use the VPN and other launchable user apps bypass it. WireGuard profiles are unchanged because the WireGuard plugin does not expose a per-app API.
+- Replaced the fixed language dropdown with a searchable picker generated from `app/lib/l10n/app_language.dart`. Every listed language is selectable and persists; RTL languages switch text direction. Persian and English remain the only fully translated UI languages, with English used as the fallback for the rest.
+- Added `ConnectionSession` to separate the user's disconnect intent from native engine callbacks. A late `CONNECTED` event can no longer restore the connected UI after a disconnect request. `VpnService.disconnect()` now serializes concurrent calls and retries the Xray stop command up to three times before failing.
+- Dead code removed: `StorageService.readRecentServerIds()`, `StorageService.recordRecentServer()` and the `nova.recent_servers` key; `AuthService.getAccessToken()`, `AuthService.logout()` and `AuthService.close()`; `DeviceService.clear()`; and the unused `flutter_lints` dev dependency (the project has no `analysis_options.yaml` that imports it). `installed_apps` was added specifically for the per-app picker.
+- Added unit tests for the language catalog, connection intent guard, per-app allowlist complement, and storage normalization. A temporary standalone Dart SDK was used for `dart format --language-version=3.5` and focused type checks of the pure services; Flutter analysis/tests, the native plugin tests, and the Android build were not run here and remain CI gates.

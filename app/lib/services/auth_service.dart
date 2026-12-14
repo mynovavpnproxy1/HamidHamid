@@ -62,12 +62,6 @@ class AuthService {
     await _storage.writeAccessToken(token);
     return token;
   }
-
-  Future<String?> getAccessToken() => _storage.readAccessToken();
-
-  Future<void> logout() => _storage.clearAccessToken();
-
-  void close() => _client.close();
 }
 
 class AuthException implements Exception {

@@ -3,7 +3,7 @@
 ## Current repository state
 
 - Active development repository: `mynovavpnproxy1/HamidHamid`, default branch `main`.
-- Android client: Flutter UI, Persian/English language preference, metadata-only server list, saved server selection, secure device token storage, and failover across enabled servers.
+- Android client: Flutter UI, searchable multi-language preference (Persian/English UI with English fallback for other languages), per-app VPN allowlist, metadata-only server list, saved server selection, secure device token storage, and failover across enabled servers.
 - VPN engine: Android `flutter_v2ray_client` 3.5.0 pinned to commit `138faaddc216ef2b2960a0acd265151f065234e3`. The plugin embeds Xray and uses Android `VpnService` with a TUN interface.
 - Connection state: the UI waits for the engine's native `CONNECTED` event. The UI now displays engine-reported upload/download rates and measures HTTPS latency through the active tunnel.
 - Backend: FastAPI admin API and Persian admin panel. Device registration, approval/revocation, short-lived client tokens, and protected on-demand profile delivery are implemented. The server catalogue starts empty.

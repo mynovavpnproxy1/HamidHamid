@@ -29,6 +29,7 @@ class VpnService {
 
   final V2ray _engine;
   bool _attemptInProgress = false;
+  Future<void>? _disconnectInFlight;
 
   // سقف مدت هر نشست، برای هر دو موتور یکسان است.
   static const Duration _sessionLimit = Duration(hours: 2);
@@ -98,10 +99,7 @@ class VpnService {
   }
 
   static void _publishWireGuardStatus(String state) {
-    final status = V2RayStatus(
-      state: state,
-      duration: '00:00:00',
-    );
+    final status = V2RayStatus(state: state, duration: '00:00:00');
     _publishStatus(status);
   }
 
@@ -138,6 +136,7 @@ class VpnService {
   Future<void> connect({
     required String profile,
     required String remark,
+    List<String> blockedApps = const <String>[],
     Duration timeout = const Duration(seconds: 25),
   }) async {
     if (_attemptInProgress) throw const VpnConnectionBusyException();
@@ -154,7 +153,12 @@ class VpnService {
       if (_isWireGuardProfile(value)) {
         await _connectWireGuard(value, timeout: timeout);
       } else {
-        await _connectXray(value, remark: remark, timeout: timeout);
+        await _connectXray(
+          value,
+          remark: remark,
+          blockedApps: blockedApps,
+          timeout: timeout,
+        );
       }
     } finally {
       _attemptInProgress = false;
@@ -204,6 +208,7 @@ class VpnService {
   Future<void> _connectXray(
     String profile, {
     required String remark,
+    required List<String> blockedApps,
     required Duration timeout,
   }) async {
     // WireGuard و Xray نباید هم‌زمان VPN سیستم را در اختیار بگیرند.
@@ -223,10 +228,7 @@ class VpnService {
     final connected = Completer<void>();
     final connectedFuture = connected.future;
 
-    connectedFuture.then<void>(
-      (_) {},
-      onError: (Object _, StackTrace __) {},
-    );
+    connectedFuture.then<void>((_) {}, onError: (Object _, StackTrace __) {});
 
     var sawConnecting = false;
     final subscription = statusChanges.listen((status) {
@@ -247,7 +249,7 @@ class VpnService {
       await _engine.startV2Ray(
         remark: remark,
         config: config,
-        blockedApps: null,
+        blockedApps: blockedApps.isEmpty ? null : blockedApps,
         bypassSubnets: null,
         proxyOnly: false,
         notificationDisconnectButtonName: 'DISCONNECT',
@@ -337,7 +339,18 @@ class VpnService {
     throw TimeoutException('WireGuard tunnel did not stop in time.');
   }
 
-  Future<void> disconnect() async {
+  Future<void> disconnect() {
+    final pending = _disconnectInFlight;
+    if (pending != null) return pending;
+
+    final operation = _disconnectInternal().whenComplete(() {
+      _disconnectInFlight = null;
+    });
+    _disconnectInFlight = operation;
+    return operation;
+  }
+
+  Future<void> _disconnectInternal() async {
     _cancelSessionTimer();
     await initialize();
 
@@ -356,6 +369,8 @@ class VpnService {
       return;
     }
 
+    if (_latestStatus.state.toUpperCase() == 'DISCONNECTED') return;
+
     // Xray نیز فقط پس از callback واقعی DISCONNECTED قطع‌شده اعلام می‌شود.
     final disconnected = Completer<void>();
     final subscription = statusChanges.listen((status) {
@@ -365,18 +380,30 @@ class VpnService {
       }
     });
 
+    Object? lastError;
     try {
-      await _engine.stopV2Ray();
-      if (_latestStatus.state.toUpperCase() != 'DISCONNECTED') {
+      // اندروید ممکن است فرمان توقف را هنگام راه‌اندازی سرویس از دست بدهد.
+      // بدون نیاز به فشار دوباره کاربر، خودمان چند بار تلاش می‌کنیم.
+      for (var attempt = 0; attempt < 3; attempt++) {
+        if (_latestStatus.state.toUpperCase() == 'DISCONNECTED') return;
+
         try {
-          await disconnected.future.timeout(const Duration(seconds: 4));
-        } on TimeoutException {
-          if (_latestStatus.state.toUpperCase() != 'DISCONNECTED') {
-            // یک بار تلاش خودکار؛ کاربر نباید برای تکمیل قطع، دوباره بزند.
-            await _engine.stopV2Ray();
-            await disconnected.future.timeout(const Duration(seconds: 4));
-          }
+          await _engine.stopV2Ray();
+        } catch (error) {
+          lastError = error;
         }
+
+        try {
+          await disconnected.future.timeout(const Duration(seconds: 3));
+          return;
+        } on TimeoutException {
+          // حلقه دوباره فرمان توقف را می‌فرستد.
+        }
+      }
+
+      if (_latestStatus.state.toUpperCase() != 'DISCONNECTED') {
+        if (lastError != null) throw lastError;
+        throw const VpnConnectionException();
       }
     } finally {
       await subscription.cancel();
