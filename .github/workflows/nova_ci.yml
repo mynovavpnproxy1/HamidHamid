@@ -1,26 +1,20 @@
-name: NOVA VPN CI
+name: NOVA VPN signed build
 
 on:
   push:
+    branches:
+      - ui/settings-subscription-coming-soon
     paths:
       - "app/**"
-      - "backend/**"
-      - ".github/workflows/**"
-      - ".github/workflows-build-main.yml"
-  pull_request:
-    paths:
-      - "app/**"
-      - "backend/**"
-      - ".github/workflows/**"
-      - ".github/workflows-build-main.yml"
+      - ".github/workflows/nova_ci.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: nova-ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: nova-signed-build-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   backend:
@@ -60,14 +54,25 @@ jobs:
         run: python -m pytest -q
 
   android:
-    name: Flutter checks and Android debug build
+    name: Flutter checks and privately signed Android APK
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: app
+    env:
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/nova-release.jks
+      API_BASE_URL: https://nova-vpn-db.onrender.com
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -90,23 +95,130 @@ jobs:
             echo "::error::Android app Gradle file was not generated."
             exit 1
           fi
+      - name: Apply NOVA launcher icon and app name
+        shell: bash
+        run: |
+          python3 -m pip install --quiet Pillow
+          python3 - <<'PY'
+          from pathlib import Path
+          from PIL import Image
+          import re
+
+          source = Path("assets/brand/nova_logo_new.jpg")
+          if not source.is_file():
+              raise SystemExit("NOVA neon shield logo is missing.")
+          image = Image.open(source).convert("RGBA")
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          if not manifest.is_file():
+              raise SystemExit("Generated Android manifest is missing.")
+          xml = manifest.read_text()
+          xml = re.sub(r'\sandroid:label="[^"]*"', '', xml)
+          xml = re.sub(r'<application\b', '<application android:label="NOVA VPN" android:icon="@mipmap/ic_launcher"', xml, count=1)
+          if 'android:label="NOVA VPN"' not in xml or 'android:icon="@mipmap/ic_launcher"' not in xml:
+              raise SystemExit("Could not set NOVA launcher label and icon in manifest.")
+          manifest.write_text(xml)
+
+          sizes = {"mipmap-mdpi": 48, "mipmap-hdpi": 72, "mipmap-xhdpi": 96,
+                   "mipmap-xxhdpi": 144, "mipmap-xxxhdpi": 192}
+          for folder, size in sizes.items():
+              target = Path("android/app/src/main/res") / folder
+              target.mkdir(parents=True, exist_ok=True)
+              image.resize((size, size), Image.Resampling.LANCZOS).save(target / "ic_launcher.png")
+
+          foreground = Image.new("RGBA", (432, 432), (0, 0, 0, 0))
+          mark = image.copy()
+          mark.thumbnail((340, 340), Image.Resampling.LANCZOS)
+          foreground.alpha_composite(mark, ((432 - mark.width) // 2, (432 - mark.height) // 2))
+          drawable = Path("android/app/src/main/res/drawable")
+          drawable.mkdir(parents=True, exist_ok=True)
+          foreground.save(drawable / "ic_launcher_foreground.png")
+          colors = Path("android/app/src/main/res/values")
+          colors.mkdir(parents=True, exist_ok=True)
+          (colors / "nova_launcher_colors.xml").write_text(
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<resources><color name="nova_launcher_background">#0B0A10</color></resources>\n'
+          )
+          adaptive = Path("android/app/src/main/res/mipmap-anydpi-v26")
+          adaptive.mkdir(parents=True, exist_ok=True)
+          (adaptive / "ic_launcher.xml").write_text(
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+              '  <background android:drawable="@color/nova_launcher_background" />\n'
+              '  <foreground android:drawable="@drawable/ic_launcher_foreground" />\n'
+              '</adaptive-icon>\n'
+          )
+          print("NOVA VPN launcher label and neon shield icon configured.")
+          PY
       - name: Configure Git authentication for private Xray dependency
         env:
           V2RAY_REPO_TOKEN: ${{ secrets.V2RAY_REPO_TOKEN }}
         shell: bash
         run: |
           if [ -z "$V2RAY_REPO_TOKEN" ]; then
-            echo "::error::Add the V2RAY_REPO_TOKEN repository secret with read access to mynovavpnproxy1/flutter_v2ray_client."
+            echo "::error::Missing V2RAY_REPO_TOKEN repository secret."
             exit 1
           fi
           git config --global url."https://x-access-token:${V2RAY_REPO_TOKEN}@github.com/".insteadOf "https://github.com/"
-      - name: Resolve dependencies
+      - name: Decode and validate the existing NOVA private signing key
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ] || [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "::error::Private signing secrets are missing. Refusing to create an unsigned or debug-signed APK."
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+          test -s "$ANDROID_KEYSTORE_PATH"
+          keytool -list -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          ACTUAL_KEY_SHA1="$(keytool -list -v -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | sed -n 's/^[[:space:]]*SHA1: //p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          EXPECTED_KEY_SHA1="6ec31845b58003324b84d2dce2b2818d021a4b9c"
+          if [ "$ACTUAL_KEY_SHA1" != "$EXPECTED_KEY_SHA1" ]; then
+            echo "::error::Configured keystore is not the previously approved NOVA signing certificate. Build stopped."
+            exit 1
+          fi
+          echo "Existing NOVA private signing certificate verified."
+      - name: Configure Gradle release signing
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          path = Path("android/app/build.gradle.kts")
+          if not path.is_file():
+              raise SystemExit("Android Kotlin Gradle file is missing.")
+          source = path.read_text()
+          if "android {\n" not in source:
+              raise SystemExit("Could not locate Android Gradle block.")
+          signing = '''android {
+              signingConfigs {
+                  create("release") {
+                      storeFile = file(System.getenv("ANDROID_KEYSTORE_PATH"))
+                      storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+          '''
+          source = source.replace("android {\n", signing, 1)
+          source, count = re.subn(
+              r'(?m)^(\s*)signingConfig = signingConfigs\.getByName\("debug"\)\s*$',
+              r'\1signingConfig = signingConfigs.getByName("release")',
+              source, count=1,
+          )
+          if count != 1:
+              raise SystemExit("Could not bind release build to private signing config; refusing debug signing.")
+          path.write_text(source)
+          PY
+      - name: Resolve Flutter dependencies
         run: flutter pub get
-      - name: Check Dart formatting
+      - name: Verify Dart formatting
         run: dart format --output=none --set-exit-if-changed lib test
       - name: Analyze Flutter project
         run: flutter analyze --no-fatal-infos
       - name: Run Flutter tests
+        shell: bash
         run: |
           if [ -d test ] && find test -type f -name '*_test.dart' -print -quit | grep -q .; then
             flutter test
@@ -117,18 +229,51 @@ jobs:
         run: |
           cd android
           ./gradlew :flutter_v2ray_client:testDebugUnitTest
-      - name: Build Android debug APK
-        env:
-          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://nova-vpn-clinet-db.onrender.com' }}
+      - name: Validate release version and HTTPS API endpoint
+        shell: bash
         run: |
-          if [[ "$API_BASE_URL" != https://* ]]; then
-            echo "::error::API_BASE_URL must use HTTPS."
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          pubspec = Path("pubspec.yaml").read_text()
+          match = re.search(r"(?m)^version:\s*[^+]+\+(\d+)\s*$", pubspec)
+          if not match or int(match.group(1)) < 125:
+              raise SystemExit("Missing or invalid Android versionCode (minimum 125).")
+          print(f"Release versionCode: {match.group(1)}")
+          PY
+          test "$API_BASE_URL" = "https://nova-vpn-db.onrender.com"
+      - name: Build privately signed Android release APK
+        run: flutter build apk --release --dart-define=API_BASE_URL="$API_BASE_URL"
+      - name: Verify package, version, launcher branding, and private certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          test -s "$APK"
+          AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$AAPT"
+          test -x "$APKSIGNER"
+          BADGING="$("$AAPT" dump badging "$APK")"
+          printf '%s\n' "$BADGING" | grep -F "package: name='com.novavpn.app'"
+          printf '%s\n' "$BADGING" | grep -F "application-label:'NOVA VPN'"
+          VERSION_CODE="$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p")"
+          if [ -z "$VERSION_CODE" ] || [ "$VERSION_CODE" -lt 125 ]; then
+            echo "::error::APK versionCode is missing or lower than 125."
             exit 1
           fi
-          flutter build apk --debug --dart-define=API_BASE_URL="$API_BASE_URL"
-      - name: Upload debug APK
+          "$APKSIGNER" verify --verbose "$APK"
+          ACTUAL_SHA1="$("$APKSIGNER" verify --print-certs "$APK" | sed -n 's/.*certificate SHA-1 digest: //p' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          EXPECTED_SHA1="6ec31845b58003324b84d2dce2b2818d021a4b9c"
+          if [ "$ACTUAL_SHA1" != "$EXPECTED_SHA1" ]; then
+            echo "::error::Built APK certificate mismatch. Refusing to upload this APK."
+            exit 1
+          fi
+          echo "Verified NOVA VPN APK package, version, launcher name, and original private signing certificate."
+      - name: Upload privately signed NOVA VPN APK
         uses: actions/upload-artifact@v4
         with:
-          name: nova-vpn-debug-apk
-          path: app/build/app/outputs/flutter-apk/app-debug.apk
+          name: nova-vpn-private-signed-release-0.1.2-125
+          path: app/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+          retention-days: 14
