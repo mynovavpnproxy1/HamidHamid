@@ -133,7 +133,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _contactUs() async {
     final uri = Uri(
       scheme: 'mailto',
-      path: 'mynovavpnproxy@gmail.com',
+      path: 'novavpn.contact@proton.me',
       queryParameters: {'subject': 'NOVA VPN Support'},
     );
     final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -375,7 +375,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _actionRow(
                     icon: Icons.mail_outline_rounded,
                     title: _fa ? 'تماس با ما' : 'Contact us',
-                    subtitle: 'mynovavpnproxy@gmail.com',
+                    subtitle: 'novavpn.contact@proton.me',
                     onTap: _contactUs,
                   ),
                   Divider(
@@ -429,7 +429,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               'برای برقراری اتصال، اطلاعات سرور و پیکربندی اتصال از زیرساخت بک‌اند دریافت می‌شود. در ادغام فعلی Vox، درخواست دریافت پیکربندی از سرویس ارائه‌دهنده زیرساخت نیز عبور می‌کند. کلید محرمانه ارائه‌دهنده در بک‌اند نگهداری می‌شود و نباید در برنامه اندروید قرار گیرد.',
                               'اطلاعاتی که هنگام استفاده از VPN توسط سیستم‌عامل، شبکه، سرورهای مقصد یا ارائه‌دهندگان زیرساخت پردازش می‌شوند ممکن است تابع سیاست‌های مستقل همان سرویس‌ها باشند. این برنامه در این متن ادعای «عدم ثبت هیچ‌گونه داده» یا «عدم نگهداری گزارش» نمی‌کند.',
                               'مدت نگهداری داده‌ها، محل پردازش، اشخاص دریافت‌کننده و جزئیات دقیق گزارش‌های عملیاتی باید پیش از انتشار عمومی توسط مالک سرویس مشخص و در همین سیاست تکمیل شوند.',
-                              'برای درخواست اطلاعات یا طرح پرسش‌های حریم خصوصی با mynovavpnproxy@gmail.com تماس بگیرید.',
+                              'برای درخواست اطلاعات یا طرح پرسش‌های حریم خصوصی با novavpn.contact@proton.me تماس بگیرید.',
                             ]
                           : [
                               'This is the initial NOVA VPN privacy notice. Before public release, it must be reconciled with the final operating practices and reviewed for the laws of the markets where the app is offered.',
@@ -437,7 +437,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               'Connection server details and configuration are retrieved from the backend. In the current Vox integration, configuration requests also involve the infrastructure provider. The provider credential is held by the backend and must not be embedded in the Android app.',
                               'Information processed by the operating system, networks, destination servers, or infrastructure providers may be subject to those parties’ own policies. This notice does not claim that no data or logs are ever retained.',
                               'Data retention periods, processing locations, recipients, and exact operational logging practices must be confirmed by the service owner and completed here before public release.',
-                              'For privacy questions or requests, contact mynovavpnproxy@gmail.com.',
+                              'For privacy questions or requests, contact novavpn.contact@proton.me.',
                             ],
                     ),
                   ),
