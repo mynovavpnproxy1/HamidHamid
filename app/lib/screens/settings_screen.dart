@@ -49,19 +49,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _divider() => Divider(
         height: 1,
-        color: _lightTheme
-            ? const Color(0xFFD8E3F0)
-            : const Color(0xFF2B2933),
+        color: _lightTheme ? const Color(0xFFD8E3F0) : const Color(0xFF2B2933),
       );
 
   Widget _settingsCard(List<Widget> children) => Container(
         decoration: BoxDecoration(
-          color: _lightTheme ? const Color(0xFFFFFFFF) : const Color(0xFF191820),
+          color:
+              _lightTheme ? const Color(0xFFFFFFFF) : const Color(0xFF191820),
           borderRadius: BorderRadius.circular(17),
           border: Border.all(
-            color: _lightTheme
-                ? const Color(0xFFD8E3F0)
-                : const Color(0xFF2B2933),
+            color:
+                _lightTheme ? const Color(0xFFD8E3F0) : const Color(0xFF2B2933),
           ),
         ),
         child: Column(children: children),
@@ -78,9 +76,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: Text(
           title,
           style: TextStyle(
-            color: _lightTheme
-                ? const Color(0xFF263B59)
-                : const Color(0xFFE0DFE7),
+            color:
+                _lightTheme ? const Color(0xFF263B59) : const Color(0xFFE0DFE7),
             fontSize: 13,
             fontWeight: FontWeight.w600,
           ),
@@ -88,17 +85,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         subtitle: Text(
           subtitle,
           style: TextStyle(
-            color: _lightTheme
-                ? const Color(0xFF71839B)
-                : const Color(0xFF9A98A5),
+            color:
+                _lightTheme ? const Color(0xFF71839B) : const Color(0xFF9A98A5),
             fontSize: 10,
           ),
         ),
         trailing: Icon(
           _fa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
-          color: _lightTheme
-              ? const Color(0xFF71839B)
-              : const Color(0xFF777580),
+          color:
+              _lightTheme ? const Color(0xFF71839B) : const Color(0xFF777580),
         ),
         onTap: onTap,
         dense: true,
@@ -195,7 +190,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     padding: const EdgeInsets.only(bottom: 16),
                     child: SelectableText(
                       paragraph,
-                      textDirection: _fa ? TextDirection.rtl : TextDirection.ltr,
+                      textDirection:
+                          _fa ? TextDirection.rtl : TextDirection.ltr,
                       textAlign: TextAlign.start,
                       style: TextStyle(
                         height: 1.75,
@@ -351,7 +347,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         DropdownMenuItem(value: 'en', child: Text('English')),
                         DropdownMenuItem(value: 'ar', child: Text('العربية')),
                         DropdownMenuItem(value: 'tr', child: Text('Türkçe')),
-                        DropdownMenuItem(value: 'az', child: Text('Azərbaycan')),
+                        DropdownMenuItem(
+                            value: 'az', child: Text('Azərbaycan')),
                         DropdownMenuItem(value: 'ur', child: Text('اردو')),
                         DropdownMenuItem(value: 'hi', child: Text('हिन्दी')),
                         DropdownMenuItem(value: 'bn', child: Text('বাংলা')),
@@ -419,9 +416,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ? 'راهنمای استفاده از NOVA VPN'
                         : 'NOVA VPN user guide',
                     onTap: () => _openInfoPage(
-                      title: _fa
-                          ? 'سؤالات متداول'
-                          : 'Frequently asked questions',
+                      title:
+                          _fa ? 'سؤالات متداول' : 'Frequently asked questions',
                       paragraphs: _fa
                           ? [
                               '۱. آیا استفاده از NOVA VPN رایگان است؟\nبله، NOVA VPN کاملاً رایگان است و هیچ هزینه یا اشتراکی از کاربران دریافت نمی‌کند. هزینه‌های نگهداری سرورها از طریق تبلیغات درون‌برنامه‌ای (Google AdMob) تأمین می‌شود.',
