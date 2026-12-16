@@ -1,8 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app.dart';
 import '../localization/app_strings.dart';
 import '../services/storage_service.dart';
+import 'per_app_vpn_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
@@ -17,8 +21,12 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  static const MethodChannel _installedAppsChannel =
+      MethodChannel('nova_vpn/installed_apps');
+
   final StorageService _storage = StorageService();
   late String _selectedLanguage;
+  ValueNotifier<String>? _languageNotifier;
 
   static const Map<String, String> _languages = <String, String>{
     'fa': 'فارسی',
@@ -63,18 +71,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
-    final notifier = NovaVpnApp.languageNotifier(context);
     _selectedLanguage = AppStrings.normalizeCode(
+      widget.initialLanguage ?? 'fa',
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final notifier = NovaVpnApp.languageNotifier(context);
+    if (_languageNotifier != notifier) {
+      _languageNotifier?.removeListener(_onExternalLanguageChanged);
+      _languageNotifier = notifier;
+      _languageNotifier?.addListener(_onExternalLanguageChanged);
+    }
+
+    final current = AppStrings.normalizeCode(
       widget.initialLanguage ?? notifier.value,
     );
-    notifier.addListener(_onExternalLanguageChanged);
+    if (current != _selectedLanguage) {
+      _selectedLanguage = current;
+    }
   }
 
   void _onExternalLanguageChanged() {
-    if (!mounted) return;
-    final current = AppStrings.normalizeCode(
-      NovaVpnApp.languageNotifier(context).value,
-    );
+    if (!mounted || _languageNotifier == null) return;
+    final current = AppStrings.normalizeCode(_languageNotifier!.value);
     if (current != _selectedLanguage) {
       setState(() => _selectedLanguage = current);
     }
@@ -82,18 +104,82 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   void dispose() {
-    NovaVpnApp.languageNotifier(context)
-        .removeListener(_onExternalLanguageChanged);
+    _languageNotifier?.removeListener(_onExternalLanguageChanged);
     super.dispose();
   }
 
   Future<void> _onLanguageSelected(String code) async {
     final normalized = AppStrings.normalizeCode(code);
     setState(() => _selectedLanguage = normalized);
-    NovaVpnApp.languageNotifier(context).value = normalized;
+    _languageNotifier?.value = normalized;
     try {
       await _storage.writeLanguage(normalized);
     } catch (_) {}
+  }
+
+  Future<List<InstalledAppItem>> _loadInstalledApps() async {
+    final rawList =
+        await _installedAppsChannel.invokeMethod<List<dynamic>>('getInstalledApps');
+    if (rawList == null) return <InstalledAppItem>[];
+
+    final apps = <InstalledAppItem>[];
+    for (final item in rawList) {
+      if (item is Map) {
+        final name = (item['name'] as String?) ?? '';
+        final packageName = (item['packageName'] as String?) ?? '';
+        final icon = item['iconBytes'];
+        if (packageName.isNotEmpty) {
+          apps.add(
+            InstalledAppItem(
+              name: name.isNotEmpty ? name : packageName,
+              packageName: packageName,
+              iconBytes: icon is Uint8List ? icon : null,
+            ),
+          );
+        }
+      }
+    }
+    return apps;
+  }
+
+  Future<void> _openPerAppVpn() async {
+    final savedList = await _storage.readSelectedVpnApps();
+    if (!mounted) return;
+
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(
+        child: CircularProgressIndicator(color: Color(0xFF60A5FA)),
+      ),
+    );
+
+    List<InstalledAppItem> installedApps = <InstalledAppItem>[];
+    try {
+      installedApps = await _loadInstalledApps();
+    } finally {
+      if (mounted) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+    }
+
+    if (!mounted) return;
+
+    final updatedList = await Navigator.of(context).push<List<String>>(
+      MaterialPageRoute(
+        builder: (_) => PerAppVpnScreen(
+          apps: installedApps,
+          initialSelectedPackages: savedList.toSet(),
+        ),
+      ),
+    );
+
+    if (updatedList != null) {
+      await _storage.writeSelectedVpnApps(updatedList);
+      if (mounted) {
+        setState(() {});
+      }
+    }
   }
 
   Future<void> _openLanguagePicker() async {
@@ -192,6 +278,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
               trailing:
                   const Icon(Icons.chevron_right, color: Colors.white54),
               onTap: _openLanguagePicker,
+            ),
+            const Divider(height: 1, color: Colors.white12),
+            ListTile(
+              leading: const Icon(Icons.apps, color: Color(0xFF60A5FA)),
+              title: const Text(
+                'تونل کردن برنامه‌های گوشی',
+                style: TextStyle(color: Colors.white),
+              ),
+              trailing:
+                  const Icon(Icons.chevron_right, color: Colors.white54),
+              onTap: _openPerAppVpn,
             ),
           ],
         ),
