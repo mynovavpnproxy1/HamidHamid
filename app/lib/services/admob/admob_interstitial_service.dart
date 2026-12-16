@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 import 'admob_config.dart';
@@ -49,35 +51,34 @@ class AdMobInterstitialService {
     );
   }
 
-  /// Shows the currently loaded ad. Returns true only after the ad is
-  /// dismissed; false means no ad was ready or it failed to show.
+  /// Returns true only when the full-screen ad is dismissed.
+  /// A missing ad or a show failure returns false.
   Future<bool> show() async {
     final ad = _ad;
     if (ad == null) return false;
 
     _ad = null;
-    var dismissed = false;
+    final result = Completer<bool>();
 
     ad.fullScreenContentCallback = FullScreenContentCallback(
       onAdDismissedFullScreenContent: (shownAd) {
-        dismissed = true;
         shownAd.dispose();
+        if (!result.isCompleted) result.complete(true);
       },
       onAdFailedToShowFullScreenContent: (shownAd, error) {
         shownAd.dispose();
+        if (!result.isCompleted) result.complete(false);
       },
     );
 
     try {
       await ad.show();
+      return await result.future;
     } catch (_) {
       ad.dispose();
+      if (!result.isCompleted) result.complete(false);
       return false;
     }
-
-    // The full-screen callbacks complete asynchronously after show().
-    // Callers should use the callback-aware method below for gating.
-    return dismissed;
   }
 
   void dispose() {
