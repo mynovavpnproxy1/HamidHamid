@@ -107,9 +107,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         title: Text(
           title,
           style: TextStyle(
-            color: _lightTheme
-                ? const Color(0xFF263B59)
-                : const Color(0xFFE0DFE7),
+            color:
+                _lightTheme ? const Color(0xFF263B59) : const Color(0xFFE0DFE7),
             fontSize: 13,
             fontWeight: FontWeight.w600,
           ),
@@ -117,17 +116,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         subtitle: Text(
           subtitle,
           style: TextStyle(
-            color: _lightTheme
-                ? const Color(0xFF71839B)
-                : const Color(0xFF9A98A5),
+            color:
+                _lightTheme ? const Color(0xFF71839B) : const Color(0xFF9A98A5),
             fontSize: 10,
           ),
         ),
         trailing: Icon(
           _fa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
-          color: _lightTheme
-              ? const Color(0xFF71839B)
-              : const Color(0xFF777580),
+          color:
+              _lightTheme ? const Color(0xFF71839B) : const Color(0xFF777580),
         ),
         onTap: onTap,
         dense: true,
@@ -158,16 +155,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => Scaffold(
-          backgroundColor: _lightTheme
-              ? const Color(0xFFF2F6FC)
-              : const Color(0xFF100F15),
+          backgroundColor:
+              _lightTheme ? const Color(0xFFF2F6FC) : const Color(0xFF100F15),
           appBar: AppBar(
-            backgroundColor: _lightTheme
-                ? const Color(0xFFF2F6FC)
-                : const Color(0xFF100F15),
-            foregroundColor: _lightTheme
-                ? const Color(0xFF263B59)
-                : const Color(0xFFE0DFE7),
+            backgroundColor:
+                _lightTheme ? const Color(0xFFF2F6FC) : const Color(0xFF100F15),
+            foregroundColor:
+                _lightTheme ? const Color(0xFF263B59) : const Color(0xFFE0DFE7),
             title: Text(title, style: const TextStyle(fontSize: 16)),
           ),
           body: ListView(
@@ -392,9 +386,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _actionRow(
                     icon: Icons.help_outline_rounded,
                     title: _fa ? 'سؤالات متداول' : 'Frequently asked questions',
-                    subtitle: _fa ? 'راهنمای استفاده از NOVA VPN' : 'NOVA VPN user guide',
+                    subtitle: _fa
+                        ? 'راهنمای استفاده از NOVA VPN'
+                        : 'NOVA VPN user guide',
                     onTap: () => _openInfoPage(
-                      title: _fa ? 'سؤالات متداول' : 'Frequently asked questions',
+                      title:
+                          _fa ? 'سؤالات متداول' : 'Frequently asked questions',
                       paragraphs: _fa
                           ? [
                               'چطور وصل شوم؟ از صفحه اصلی، سرور موردنظر یا گزینه انتخاب خودکار را انتخاب کنید و دکمه اتصال را بزنید.',
@@ -420,7 +417,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _actionRow(
                     icon: Icons.privacy_tip_outlined,
                     title: _fa ? 'سیاست حفظ حریم خصوصی' : 'Privacy policy',
-                    subtitle: _fa ? 'اطلاعات و شیوه پردازش داده‌ها' : 'Information about data processing',
+                    subtitle: _fa
+                        ? 'اطلاعات و شیوه پردازش داده‌ها'
+                        : 'Information about data processing',
                     onTap: () => _openInfoPage(
                       title: _fa ? 'سیاست حفظ حریم خصوصی' : 'Privacy policy',
                       paragraphs: _fa
@@ -459,8 +458,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           fontSize: 13),
                     ),
                     trailing: Text(_appVersion,
-                        style:
-                            const TextStyle(color: Color(0xFF777580), fontSize: 11)),
+                        style: const TextStyle(
+                            color: Color(0xFF777580), fontSize: 11)),
                     dense: true,
                   ),
                 ]),
