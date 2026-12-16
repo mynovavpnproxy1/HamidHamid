@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../services/storage_service.dart';
 
@@ -13,12 +15,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _storage = StorageService();
   String _language = 'fa';
   bool _lightTheme = false;
+  String _appVersion = '0.1.4+2132';
 
   bool get _fa => _language == 'fa';
 
   @override
   void initState() {
     super.initState();
+    PackageInfo.fromPlatform().then((info) {
+      if (mounted) {
+        setState(() => _appVersion = '${info.version}+${info.buildNumber}');
+      }
+    });
     _storage.readLanguage().then((value) {
       if (mounted) setState(() => _language = value);
     });
@@ -87,6 +95,106 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         dense: true,
       );
+
+  Widget _actionRow({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) =>
+      ListTile(
+        leading: Icon(icon, color: const Color(0xFF4D91FF), size: 20),
+        title: Text(
+          title,
+          style: TextStyle(
+            color: _lightTheme
+                ? const Color(0xFF263B59)
+                : const Color(0xFFE0DFE7),
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        subtitle: Text(
+          subtitle,
+          style: TextStyle(
+            color: _lightTheme
+                ? const Color(0xFF71839B)
+                : const Color(0xFF9A98A5),
+            fontSize: 10,
+          ),
+        ),
+        trailing: Icon(
+          _fa ? Icons.chevron_left_rounded : Icons.chevron_right_rounded,
+          color: _lightTheme
+              ? const Color(0xFF71839B)
+              : const Color(0xFF777580),
+        ),
+        onTap: onTap,
+        dense: true,
+      );
+
+  Future<void> _contactUs() async {
+    final uri = Uri(
+      scheme: 'mailto',
+      path: 'mynovavpnproxy@gmail.com',
+      queryParameters: {'subject': 'NOVA VPN Support'},
+    );
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(_fa
+              ? 'برنامه ایمیل روی دستگاه پیدا نشد.'
+              : 'No email app is available on this device.'),
+        ),
+      );
+    }
+  }
+
+  void _openInfoPage({
+    required String title,
+    required List<String> paragraphs,
+  }) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => Scaffold(
+          backgroundColor: _lightTheme
+              ? const Color(0xFFF2F6FC)
+              : const Color(0xFF100F15),
+          appBar: AppBar(
+            backgroundColor: _lightTheme
+                ? const Color(0xFFF2F6FC)
+                : const Color(0xFF100F15),
+            foregroundColor: _lightTheme
+                ? const Color(0xFF263B59)
+                : const Color(0xFFE0DFE7),
+            title: Text(title, style: const TextStyle(fontSize: 16)),
+          ),
+          body: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+            children: [
+              for (final paragraph in paragraphs)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: Text(
+                    paragraph,
+                    textDirection: _fa ? TextDirection.rtl : TextDirection.ltr,
+                    textAlign: TextAlign.start,
+                    style: TextStyle(
+                      height: 1.7,
+                      fontSize: 13,
+                      color: _lightTheme
+                          ? const Color(0xFF314762)
+                          : const Color(0xFFD4D2DC),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Future<void> _changeTheme(bool value) async {
     await _storage.writeLightTheme(value);
@@ -270,48 +378,69 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       color: _lightTheme
                           ? const Color(0xFFD8E3F0)
                           : const Color(0xFF2B2933)),
-                  _comingSoonRow(
+                  _actionRow(
                     icon: Icons.mail_outline_rounded,
                     title: _fa ? 'تماس با ما' : 'Contact us',
-                    subtitle: _fa
-                        ? 'راه ارتباطی رسمی هنوز ثبت نشده است'
-                        : 'An official contact channel has not been configured',
+                    subtitle: 'mynovavpnproxy@gmail.com',
+                    onTap: _contactUs,
                   ),
                   Divider(
                       height: 1,
                       color: _lightTheme
                           ? const Color(0xFFD8E3F0)
                           : const Color(0xFF2B2933)),
-                  _comingSoonRow(
+                  _actionRow(
                     icon: Icons.help_outline_rounded,
                     title: _fa ? 'سؤالات متداول' : 'Frequently asked questions',
-                    subtitle: _fa
-                        ? 'راهنمای برنامه در حال آماده‌سازی است'
-                        : 'The app guide is being prepared',
+                    subtitle: _fa ? 'راهنمای استفاده از NOVA VPN' : 'NOVA VPN user guide',
+                    onTap: () => _openInfoPage(
+                      title: _fa ? 'سؤالات متداول' : 'Frequently asked questions',
+                      paragraphs: _fa
+                          ? [
+                              'چطور وصل شوم؟ از صفحه اصلی، سرور موردنظر یا گزینه انتخاب خودکار را انتخاب کنید و دکمه اتصال را بزنید.',
+                              'چرا اتصال دستگاه جدید تأیید نمی‌شود؟ دستگاه‌های تازه ثبت‌شده ممکن است تا زمان تأیید مدیر در وضعیت انتظار باشند. در صورت مشاهده این پیام با پشتیبانی تماس بگیرید.',
+                              'چرا ممکن است اتصال یا دریافت کانفیگ انجام نشود؟ خاموش بودن سرور، محدودیت شبکه، اختلال اینترنت یا پاسخ‌ندادن سرویس ارائه‌دهنده می‌تواند باعث خطا شود. کمی بعد دوباره تلاش کنید.',
+                              'چرا اتصال پس از مدتی قطع می‌شود؟ نشست اتصال ممکن است طبق محدودیت زمانی سرویس پایان یابد. برای اتصال دوباره، به صفحه اصلی برگردید و مراحل اتصال را انجام دهید.',
+                              'چطور مشکل را گزارش کنم؟ از گزینه تماس با ما استفاده کنید و متن خطا، مدل گوشی و نسخه برنامه را بنویسید. هرگز رمز یا فایل کانفیگ خصوصی خود را ارسال نکنید.',
+                            ]
+                          : [
+                              'How do I connect? Choose a server or Auto Select on the home screen, then tap Connect.',
+                              'Why is a new device awaiting approval? Newly registered devices may remain pending until an administrator approves them. Contact support if this is unexpected.',
+                              'Why can connection or configuration retrieval fail? A server outage, network restrictions, internet instability, or an upstream provider issue may cause an error. Try again later.',
+                              'Why can a session disconnect after some time? A session may end according to the service time limit. Return to the home screen and connect again.',
+                              'How do I report a problem? Use Contact us and include the error text, phone model, and app version. Never send passwords or private VPN configuration files.',
+                            ],
+                    ),
                   ),
                   Divider(
                       height: 1,
                       color: _lightTheme
                           ? const Color(0xFFD8E3F0)
                           : const Color(0xFF2B2933)),
-                  _comingSoonRow(
+                  _actionRow(
                     icon: Icons.privacy_tip_outlined,
                     title: _fa ? 'سیاست حفظ حریم خصوصی' : 'Privacy policy',
-                    subtitle: _fa
-                        ? 'پیش از انتشار عمومی باید تکمیل شود'
-                        : 'Must be completed before public release',
-                  ),
-                  Divider(
-                      height: 1,
-                      color: _lightTheme
-                          ? const Color(0xFFD8E3F0)
-                          : const Color(0xFF2B2933)),
-                  _comingSoonRow(
-                    icon: Icons.description_outlined,
-                    title: _fa ? 'شرایط استفاده از خدمات' : 'Terms of service',
-                    subtitle: _fa
-                        ? 'پیش از انتشار عمومی باید تکمیل شود'
-                        : 'Must be completed before public release',
+                    subtitle: _fa ? 'اطلاعات و شیوه پردازش داده‌ها' : 'Information about data processing',
+                    onTap: () => _openInfoPage(
+                      title: _fa ? 'سیاست حفظ حریم خصوصی' : 'Privacy policy',
+                      paragraphs: _fa
+                          ? [
+                              'این متن نسخه اولیه اطلاع‌رسانی حریم خصوصی NOVA VPN است. پیش از انتشار عمومی باید با شیوه عملیاتی نهایی سرویس و الزامات قانونی محل عرضه تطبیق داده و بازبینی شود.',
+                              'برای ثبت و مدیریت دسترسی، برنامه یک شناسه نصب/دستگاه به سرویس NOVA ارسال می‌کند. طبق طراحی فعلی بک‌اند، دستگاه جدید می‌تواند در وضعیت انتظار ثبت شود و مدیر سرویس امکان تأیید یا لغو دسترسی آن را دارد.',
+                              'برای برقراری اتصال، اطلاعات سرور و پیکربندی اتصال از زیرساخت بک‌اند دریافت می‌شود. در ادغام فعلی Vox، درخواست دریافت پیکربندی از سرویس ارائه‌دهنده زیرساخت نیز عبور می‌کند. کلید محرمانه ارائه‌دهنده در بک‌اند نگهداری می‌شود و نباید در برنامه اندروید قرار گیرد.',
+                              'اطلاعاتی که هنگام استفاده از VPN توسط سیستم‌عامل، شبکه، سرورهای مقصد یا ارائه‌دهندگان زیرساخت پردازش می‌شوند ممکن است تابع سیاست‌های مستقل همان سرویس‌ها باشند. این برنامه در این متن ادعای «عدم ثبت هیچ‌گونه داده» یا «عدم نگهداری گزارش» نمی‌کند.',
+                              'مدت نگهداری داده‌ها، محل پردازش، اشخاص دریافت‌کننده و جزئیات دقیق گزارش‌های عملیاتی باید پیش از انتشار عمومی توسط مالک سرویس مشخص و در همین سیاست تکمیل شوند.',
+                              'برای درخواست اطلاعات یا طرح پرسش‌های حریم خصوصی با mynovavpnproxy@gmail.com تماس بگیرید.',
+                            ]
+                          : [
+                              'This is the initial NOVA VPN privacy notice. Before public release, it must be reconciled with the final operating practices and reviewed for the laws of the markets where the app is offered.',
+                              'For access registration and management, the app sends an installation/device identifier to the NOVA service. Under the current backend design, a new device may be registered as pending, and the service administrator can approve or revoke its access.',
+                              'Connection server details and configuration are retrieved from the backend. In the current Vox integration, configuration requests also involve the infrastructure provider. The provider credential is held by the backend and must not be embedded in the Android app.',
+                              'Information processed by the operating system, networks, destination servers, or infrastructure providers may be subject to those parties’ own policies. This notice does not claim that no data or logs are ever retained.',
+                              'Data retention periods, processing locations, recipients, and exact operational logging practices must be confirmed by the service owner and completed here before public release.',
+                              'For privacy questions or requests, contact mynovavpnproxy@gmail.com.',
+                            ],
+                    ),
                   ),
                   Divider(
                       height: 1,
@@ -319,17 +448,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ? const Color(0xFFD8E3F0)
                           : const Color(0xFF2B2933)),
                   ListTile(
-                    enabled: false,
                     leading: const Icon(Icons.info_outline_rounded,
                         color: Color(0xFF777580), size: 20),
                     title: Text(
                       _fa ? 'نسخه برنامه' : 'App version',
-                      style: const TextStyle(
-                          color: Color(0xFFB4B2BD), fontSize: 13),
+                      style: TextStyle(
+                          color: _lightTheme
+                              ? const Color(0xFF263B59)
+                              : const Color(0xFFE0DFE7),
+                          fontSize: 13),
                     ),
-                    trailing: const Text('0.1.0',
+                    trailing: Text(_appVersion,
                         style:
-                            TextStyle(color: Color(0xFF777580), fontSize: 11)),
+                            const TextStyle(color: Color(0xFF777580), fontSize: 11)),
                     dense: true,
                   ),
                 ]),
