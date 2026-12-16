@@ -1,6 +1,22 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 class StorageService {
+  static const String _selectedVpnAppsKey = 'nova_vpn_selected_apps';
+
+  Future<List<String>> readSelectedVpnApps() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getStringList(_selectedVpnAppsKey) ?? <String>[];
+  }
+
+  Future<void> writeSelectedVpnApps(List<String> packageNames) async {
+    final prefs = await SharedPreferences.getInstance();
+    final uniqueSorted = packageNames.toSet().toList()..sort();
+    await prefs.setStringList(_selectedVpnAppsKey, uniqueSorted);
+  }
+}
+
+
+class StorageService {
   static const _serverKey = 'nova.selected_server';
   static const _languageKey = 'nova.language';
   static const _lightThemeKey = 'nova.light_theme';
