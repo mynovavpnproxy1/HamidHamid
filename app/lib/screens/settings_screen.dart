@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../services/storage_service.dart';
@@ -14,12 +15,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _storage = StorageService();
   String _language = 'fa';
   bool _lightTheme = false;
+  String _appVersion = '0.1.4+2132';
 
   bool get _fa => _language == 'fa';
 
   @override
   void initState() {
     super.initState();
+    PackageInfo.fromPlatform().then((info) {
+      if (mounted) {
+        setState(() => _appVersion = '${info.version}+${info.buildNumber}');
+      }
+    });
     _storage.readLanguage().then((value) {
       if (mounted) setState(() => _language = value);
     });
@@ -451,9 +458,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               : const Color(0xFFE0DFE7),
                           fontSize: 13),
                     ),
-                    trailing: const Text('0.1.2+125',
+                    trailing: Text(_appVersion,
                         style:
-                            TextStyle(color: Color(0xFF777580), fontSize: 11)),
+                            const TextStyle(color: Color(0xFF777580), fontSize: 11)),
                     dense: true,
                   ),
                 ]),
