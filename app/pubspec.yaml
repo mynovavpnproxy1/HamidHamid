@@ -1,7 +1,7 @@
 name: nova_vpn_app
 description: NOVA VPN Android client
 publish_to: "none"
-version: 0.1.2+125
+version: 0.1.4+2132
 
 environment:
   sdk: ">=3.5.0 <4.0.0"
@@ -12,6 +12,7 @@ dependencies:
   crypto: ^3.0.6
   flutter_secure_storage: ^9.2.4
   url_launcher: ^6.3.2
+  package_info_plus: ^8.3.0
   http: ^1.2.2
   shared_preferences: ^2.3.2
   flutter_v2ray_client:
