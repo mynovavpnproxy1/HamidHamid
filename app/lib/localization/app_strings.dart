@@ -573,3 +573,6 @@ class AppStrings {
         pt: 'Atualização rápida',
         it: 'Aggiornamento rapido',
         zh: '快速刷新',
+      );
+}
+
