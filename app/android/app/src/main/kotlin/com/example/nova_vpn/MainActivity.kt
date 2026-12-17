@@ -72,7 +72,7 @@ class MainActivity : FlutterActivity() {
         prefs.edit().putStringSet(KEY_ALLOWED_APPS, cleanSet).apply()
     }
 
-    private fun fetchUserInstalledApps(): List> {
+    private fun fetchUserInstalledApps(): List<Map<String, Any?>> {
         val pm = packageManager
         val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)
@@ -86,7 +86,7 @@ class MainActivity : FlutterActivity() {
         }
 
         val seenPackages = HashSet<String>()
-        val resultList = ArrayList>()
+        val resultList = ArrayList<Map<String, Any?>>()
 
         for (info in resolveInfos) {
             val pkgName = info.activityInfo?.packageName ?: continue
