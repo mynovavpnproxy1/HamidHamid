@@ -13,10 +13,7 @@ class StorageService {
     final uniqueSorted = packageNames.toSet().toList()..sort();
     await prefs.setStringList(_selectedVpnAppsKey, uniqueSorted);
   }
-}
 
-
-class StorageService {
   static const _serverKey = 'nova.selected_server';
   static const _languageKey = 'nova.language';
   static const _lightThemeKey = 'nova.light_theme';
