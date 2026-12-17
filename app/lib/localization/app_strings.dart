@@ -189,6 +189,29 @@ class AppStrings {
     }
   }
 
+  String get language => _pick(
+        en: 'Language',
+        fa: 'زبان',
+        ar: 'اللغة',
+        ur: 'زبان',
+        he: 'שפה',
+        tr: 'Dil',
+        ru: 'Язык',
+        es: 'Idioma',
+        fr: 'Langue',
+        de: 'Sprache',
+        pt: 'Idioma',
+        it: 'Lingua',
+        zh: '语言',
+        ja: '言語',
+        ko: '언어',
+        hi: 'भाषा',
+        bn: 'ভাষা',
+        id: 'Bahasa',
+        th: 'ภาษา',
+        vi: 'Ngôn ngữ',
+      );
+
   String get appName => 'NOVA VPN';
 
   String get tagline => _pick(
