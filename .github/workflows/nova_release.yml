@@ -161,17 +161,8 @@ jobs:
       - name: Resolve Flutter dependencies
         run: flutter pub get
 
-      - name: Apply and persist Dart formatting
-        shell: bash
-        run: |
-          dart format lib test
-          if ! git diff --quiet -- lib test; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add lib test
-            git commit -m "style: format Flutter source"
-            git push origin HEAD:main
-          fi
+      - name: Format Dart source for this build
+        run: dart format lib test
 
       - name: Verify Dart formatting
         run: dart format --output=none --set-exit-if-changed lib test
