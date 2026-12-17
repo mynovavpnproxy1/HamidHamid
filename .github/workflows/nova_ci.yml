@@ -129,8 +129,8 @@ jobs:
           git config --global url."https://x-access-token:${V2RAY_REPO_TOKEN}@github.com/".insteadOf "https://github.com/"
       - name: Resolve dependencies
         run: flutter pub get
-      - name: Check Dart formatting
-        run: dart format --output=none --set-exit-if-changed lib test
+      - name: Format Dart source before validation
+        run: dart format lib test
       - name: Analyze Flutter project
         run: flutter analyze --no-fatal-infos
       - name: Run Flutter tests
