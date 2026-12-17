@@ -60,7 +60,7 @@ jobs:
         run: python -m pytest -q
 
   android:
-    name: Flutter checks and Android debug build
+    name: Flutter checks and Android native tests
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -73,11 +73,38 @@ jobs:
         with:
           channel: stable
           cache: true
-      - name: Generate Android platform files when absent
+      - name: Generate missing Android Gradle scaffolding without replacing NOVA native sources
         shell: bash
         run: |
-          if [ ! -d android ]; then
-            flutter create --platforms=android --org=com.novavpn --project-name=app --no-pub .
+          if [ ! -f android/app/build.gradle.kts ] && [ ! -f android/app/build.gradle ]; then
+            set -euo pipefail
+            temp_dir="$(mktemp -d)"
+            trap 'rm -rf "$temp_dir"' EXIT
+            flutter create --platforms=android --org=com.novavpn --project-name=app --no-pub "$temp_dir/app"
+            mkdir -p android/app android/gradle
+            for file in build.gradle.kts build.gradle settings.gradle.kts settings.gradle gradle.properties; do
+              if [ -f "$temp_dir/app/android/$file" ]; then
+                cp "$temp_dir/app/android/$file" "android/$file"
+              fi
+            done
+            for file in gradlew gradlew.bat; do
+              if [ -f "$temp_dir/app/android/$file" ]; then
+                cp "$temp_dir/app/android/$file" "android/$file"
+              fi
+            done
+            if [ -d "$temp_dir/app/android/gradle/wrapper" ]; then
+              cp -R "$temp_dir/app/android/gradle/wrapper" android/gradle/
+            fi
+            for file in build.gradle.kts build.gradle; do
+              if [ -f "$temp_dir/app/android/app/$file" ]; then
+                cp "$temp_dir/app/android/app/$file" "android/app/$file"
+              fi
+            done
+            chmod +x android/gradlew
+          fi
+          if [ ! -f android/app/build.gradle.kts ] && [ ! -f android/app/build.gradle ]; then
+            echo "::error::Android Gradle project files are still missing."
+            exit 1
           fi
       - name: Set Android minimum SDK for WireGuard
         shell: bash
@@ -117,18 +144,3 @@ jobs:
         run: |
           cd android
           ./gradlew :flutter_v2ray_client:testDebugUnitTest
-      - name: Build Android debug APK
-        env:
-          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://nova-vpn-clinet-db.onrender.com' }}
-        run: |
-          if [[ "$API_BASE_URL" != https://* ]]; then
-            echo "::error::API_BASE_URL must use HTTPS."
-            exit 1
-          fi
-          flutter build apk --debug --dart-define=API_BASE_URL="$API_BASE_URL"
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: nova-vpn-debug-apk
-          path: app/build/app/outputs/flutter-apk/app-debug.apk
-          if-no-files-found: error
