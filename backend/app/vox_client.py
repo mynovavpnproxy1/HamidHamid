@@ -132,7 +132,7 @@ def install_vox_routes(app, *, require_client, is_enabled=None):
 
     @router.get("/api/v1/vox/locations")
     def list_vox_locations(
-        protocol: str = Query(default="vless", pattern="^(vless)$"),
+        protocol: str = Query(default="vless", pattern="^(vless|wireguard)$"),
     ) -> dict:
         # Location metadata is public; private user configs remain authenticated.
         ensure_enabled()
@@ -142,7 +142,7 @@ def install_vox_routes(app, *, require_client, is_enabled=None):
     def get_vox_config(
         response: Response,
         location: str = Query(min_length=1, max_length=64),
-        protocol: str = Query(default="vless", pattern="^(vless)$"),
+        protocol: str = Query(default="vless", pattern="^(vless|wireguard)$"),
         device: int = Query(default=1, ge=1, le=2),
         claims: dict = Depends(require_client),
     ) -> dict:
