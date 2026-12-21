@@ -1,3 +1,4 @@
+
 package com.example.nova_vpn
 
 import android.content.Context
@@ -72,16 +73,15 @@ class MainActivity : FlutterActivity() {
             }
     }
 
-     private fun fetchUserInstalledApps(): List> {
+    private fun fetchUserInstalledApps(): List<Map<String, String>> {
         val pm = packageManager
         val intent = Intent(Intent.ACTION_MAIN, null).apply {
-
             addCategory(Intent.CATEGORY_LAUNCHER)
         }
         val resolveInfos = pm.queryIntentActivities(intent, PackageManager.GET_META_DATA)
 
-        val apps = ArrayList>()
-        
+        val apps = ArrayList<Map<String, String>>()
+
         val seenPackages = HashSet<String>()
 
         for (info in resolveInfos) {
