@@ -3,33 +3,21 @@ package com.example.nova_vpn
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.Drawable
-import android.os.Build
+import android.net.VpnService
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import java.io.ByteArrayOutputStream
 
 class MainActivity : FlutterActivity() {
-    companion object {
-        private const val INSTALLED_APPS_CHANNEL = "nova_vpn/installed_apps"
-        private const val TUNNEL_CHANNEL = "nova_vpn/tunnel"
-        private const val VPN_PREFS_NAME = "nova_vpn_prefs"
-        private const val KEY_ALLOWED_APPS = "allowed_vpn_packages"
-
-        fun loadAllowedApps(context: Context): List<String> {
-            val prefs = context.getSharedPreferences(VPN_PREFS_NAME, Context.MODE_PRIVATE)
-            return prefs.getStringSet(KEY_ALLOWED_APPS, emptySet())?.toList() ?: emptyList()
-        }
-    }
+    private val appsChannelName = "nova_vpn/installed_apps"
+    private val tunnelChannelName = "nova_vpn/tunnel"
+    private val prefsName = "nova_vpn_prefs"
+    private val allowedPackagesKey = "allowed_vpn_packages"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, INSTALLED_APPS_CHANNEL)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, appsChannelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "getInstalledApps" -> {
@@ -44,86 +32,68 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, TUNNEL_CHANNEL)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, tunnelChannelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "setAllowedApps" -> {
-                        try {
-                            @Suppress("UNCHECKED_CAST")
-                            val rawPackages = call.argument<List<String>>("packages") ?: emptyList()
-                            saveAllowedApps(rawPackages)
+                    "setAllowedPackages" -> {
+                        val packages = call.argument<List<String>>("packages") ?: emptyList()
+                        val prefs = getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+                        prefs.edit().putStringSet(allowedPackagesKey, packages.toSet()).apply()
+                        result.success(true)
+                    }
+                    "getAllowedPackages" -> {
+                        val prefs = getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+                        val saved = prefs.getStringSet(allowedPackagesKey, emptySet()) ?: emptySet()
+                        result.success(saved.toList())
+                    }
+                    "prepareVpn" -> {
+                        val intent = VpnService.prepare(this)
+                        if (intent != null) {
+                            startActivityForResult(intent, 1001)
+                            result.success(false)
+                        } else {
                             result.success(true)
-                        } catch (e: Exception) {
-                            result.error("SAVE_APPS_ERROR", e.message, null)
                         }
+                    }
+                    "startVpn" -> {
+                        val intent = Intent(this, NovaVpnService::class.java)
+                        startService(intent)
+                        result.success(true)
+                    }
+                    "stopVpn" -> {
+                        val intent = Intent(this, NovaVpnService::class.java).apply {
+                            action = NovaVpnService.ACTION_STOP
+                        }
+                        startService(intent)
+                        result.success(true)
                     }
                     else -> result.notImplemented()
                 }
             }
     }
 
-    private fun saveAllowedApps(packages: List<String>) {
-        val cleanSet = packages
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && it != applicationContext.packageName }
-            .toSet()
-
-        val prefs = applicationContext.getSharedPreferences(VPN_PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putStringSet(KEY_ALLOWED_APPS, cleanSet).apply()
-    }
-
     private fun fetchUserInstalledApps(): List> {
         val pm = packageManager
-        val mainIntent = Intent(Intent.ACTION_MAIN, null).apply {
+        val intent = Intent(Intent.ACTION_MAIN, null).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)
         }
+        val resolveInfos = pm.queryIntentActivities(intent, PackageManager.GET_META_DATA)
 
-        val resolveInfos = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pm.queryIntentActivities(mainIntent, PackageManager.ResolveInfoFlags.of(0L))
-        } else {
-            @Suppress("DEPRECATION")
-            pm.queryIntentActivities(mainIntent, 0)
-        }
-
-        val seenPackages = HashSet<String>()
-        val resultList = ArrayList>()
+        val apps = mutableListOf>()
+        val seenPackages = mutableSetOf<String>()
 
         for (info in resolveInfos) {
-            val pkgName = info.activityInfo?.packageName ?: continue
-            if (pkgName == applicationContext.packageName) continue
-            if (!seenPackages.add(pkgName)) continue
-
-            val appName = info.loadLabel(pm)?.toString()?.trim().orEmpty().ifEmpty { pkgName }
-            val iconBytes = drawableToPngBytes(info.loadIcon(pm))
-
-            resultList.add(
+            val pkg = info.activityInfo?.packageName ?: continue
+            if (!seenPackages.add(pkg)) continue
+            val label = info.loadLabel(pm).toString()
+            apps.add(
                 mapOf(
-                    "name" to appName,
-                    "packageName" to pkgName,
-                    "iconBytes" to iconBytes
+                    "packageName" to pkg,
+                    "appName" to label
                 )
             )
         }
 
-        resultList.sortBy { (it["name"] as? String)?.lowercase() ?: "" }
-        return resultList
-    }
-
-    private fun drawableToPngBytes(drawable: Drawable?): ByteArray? {
-        if (drawable == null) return null
-        val bitmap: Bitmap = if (drawable is BitmapDrawable && drawable.bitmap != null) {
-            drawable.bitmap
-        } else {
-            val width = if (drawable.intrinsicWidth > 0) drawable.intrinsicWidth else 96
-            val height = if (drawable.intrinsicHeight > 0) drawable.intrinsicHeight else 96
-            val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bmp)
-            drawable.setBounds(0, 0, canvas.width, canvas.height)
-            drawable.draw(canvas)
-            bmp
-        }
-        val stream = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.PNG, 85, stream)
-        return stream.toByteArray()
+        return apps.sortedBy { it["appName"]?.lowercase() ?: "" }
     }
 }
