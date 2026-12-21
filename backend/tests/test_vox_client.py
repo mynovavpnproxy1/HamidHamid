@@ -112,7 +112,39 @@ def test_vox_routes_require_registered_client_and_secret(client, monkeypatch):
     assert error.value.detail == "Vox integration is not configured"
 
 
-def test_vox_protocol_route_does_not_expose_unintegrated_wireguard_or_amneziawg(client):
+
+def test_vox_wireguard_routes_return_wireguard_config(client, monkeypatch):
+    device_id = "f" * 64
+    token = _registered_client_token(client, device_id)
+
+    def fake_request(method, url, *, headers, params=None, json=None, timeout=None):
+        request = httpx.Request(method, url)
+        if method == "GET" and url.endswith("/locations"):
+            return httpx.Response(200, json={"locations": [{"id": "de-frankfurt", "protocols": ["wireguard"]}]}, request=request)
+        if method == "POST" and url.endswith("/users"):
+            return httpx.Response(200, json={"user": {"external_id": json["external_id"], "status": "active"}}, request=request)
+        if method == "GET" and url.endswith(f"/users/nova_{device_id}/config"):
+            return httpx.Response(200, json={
+                "protocol": "wireguard",
+                "config": "[Interface]\\nPrivateKey = private\\nAddress = 10.0.0.2/32\\n[Peer]\\nPublicKey = public\\nEndpoint = example.com:51820\\nAllowedIPs = 0.0.0.0/0",
+            }, request=request)
+        return httpx.Response(404, json={"detail": "not_found"}, request=request)
+
+    monkeypatch.setattr(vox_client.httpx, "request", fake_request)
+    headers = {"Authorization": f"Bearer {token}"}
+    locations = client.get("/api/v1/vox/locations?protocol=wireguard")
+    assert locations.status_code == 200
+    assert locations.json()["locations"][0]["protocols"] == ["wireguard"]
+    config = client.get(
+        "/api/v1/vox/config?location=de-frankfurt&protocol=wireguard",
+        headers=headers,
+    )
+    assert config.status_code == 200
+    assert config.json()["protocol"] == "wireguard"
+    assert config.json()["config"].startswith("[Interface]")
+
+
+def test_vox_protocol_route_rejects_unsupported_amneziawg(client):
     token = _registered_client_token(client, "e" * 64)
     response = client.get(
         "/api/v1/vox/locations?protocol=amneziawg",
