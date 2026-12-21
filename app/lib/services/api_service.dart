@@ -127,6 +127,10 @@ class ApiService {
         headers: const {'Cache-Control': 'no-store'},
       ).timeout(const Duration(seconds: 15));
       if (response.statusCode != 200) {
+        if (protocol == 'wireguard' &&
+            (response.statusCode == 422 || response.statusCode == 502)) {
+          continue;
+        }
         throw ApiException(
           'Vox locations unavailable (${response.statusCode}).',
           statusCode: response.statusCode,
