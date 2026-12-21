@@ -80,6 +80,9 @@ void main() {
 
     test('merges Vox VLESS and WireGuard locations into the server picker', () async {
       final client = MockClient((request) async {
+        if (request.url.path == '/api/v1/servers') {
+          return http.Response('{"servers":[]}', 200);
+        }
         expect(request.url.path, '/api/v1/vox/locations');
         final protocol = request.url.queryParameters['protocol'];
         return http.Response(
