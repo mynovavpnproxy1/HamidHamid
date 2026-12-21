@@ -118,7 +118,7 @@ void main() {
         expect(request.headers['authorization'], 'Bearer client-token');
         expect(request.headers['cache-control'], 'no-store');
         return http.Response(
-          jsonEncode({'config': '[Interface]\\nPrivateKey = private\\nAddress = 10.0.0.2/32'}),
+          jsonEncode({'config': '[Interface]\nPrivateKey = private\nAddress = 10.0.0.2/32'}),
           200,
         );
       });
