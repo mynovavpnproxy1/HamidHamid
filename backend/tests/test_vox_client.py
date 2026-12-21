@@ -126,7 +126,7 @@ def test_vox_wireguard_routes_return_wireguard_config(client, monkeypatch):
         if method == "GET" and url.endswith(f"/users/nova_{device_id}/config"):
             return httpx.Response(200, json={
                 "protocol": "wireguard",
-                "config": "[Interface]\\nPrivateKey = private\\nAddress = 10.0.0.2/32\\n[Peer]\\nPublicKey = public\\nEndpoint = example.com:51820\\nAllowedIPs = 0.0.0.0/0",
+                "config": "[Interface]\nPrivateKey = private\nAddress = 10.0.0.2/32\n[Peer]\nPublicKey = public\nEndpoint = example.com:51820\nAllowedIPs = 0.0.0.0/0",
             }, request=request)
         return httpx.Response(404, json={"detail": "not_found"}, request=request)
 
