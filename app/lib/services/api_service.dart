@@ -120,45 +120,51 @@ class ApiService {
   }
 
   Future<List<VpnServer>> fetchVoxServers() async {
-    // Location metadata is non-sensitive and can be shown before device approval.
-    final response = await _client.get(
-      _uri('/api/v1/vox/locations?protocol=vless'),
-      headers: const {'Cache-Control': 'no-store'},
-    ).timeout(const Duration(seconds: 15));
-    if (response.statusCode != 200) {
-      throw ApiException(
-        'Vox locations unavailable (${response.statusCode}).',
-        statusCode: response.statusCode,
-      );
+    final servers = <VpnServer>[];
+    for (final protocol in ['vless', 'wireguard']) {
+      final response = await _client.get(
+        _uri('/api/v1/vox/locations?protocol=' + protocol),
+        headers: const {'Cache-Control': 'no-store'},
+      ).timeout(const Duration(seconds: 15));
+      if (response.statusCode != 200) {
+        throw ApiException(
+          'Vox locations unavailable (${response.statusCode}).',
+          statusCode: response.statusCode,
+        );
+      }
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map<String, dynamic> || decoded['locations'] is! List) {
+        throw const FormatException('Invalid Vox locations response.');
+      }
+      servers.addAll((decoded['locations'] as List).map((raw) {
+        final item = Map<String, dynamic>.from(raw as Map);
+        final id = item['id'] as String;
+        final label = (item['label'] as String?) ?? id;
+        final countryCode = item['country'] as String?;
+        final countryName = item['country_name'] as String?;
+        final city = (item['city'] as String?) ?? label;
+        return VpnServer(
+          id: protocol == 'wireguard' ? 'vox-wg:' + id : 'vox:' + id,
+          name: label,
+          protocol: protocol.toUpperCase(),
+          countryCode: countryCode,
+          countryNameFa: null,
+          countryNameEn: countryName,
+          locationNameFa: null,
+          locationNameEn: city,
+          locationVerified: countryCode != null && countryCode.length == 2,
+        );
+      }));
     }
-
-    final decoded = jsonDecode(response.body);
-    if (decoded is! Map<String, dynamic> || decoded['locations'] is! List) {
-      throw const FormatException('Invalid Vox locations response.');
-    }
-
-    return (decoded['locations'] as List).map((raw) {
-      final item = Map<String, dynamic>.from(raw as Map);
-      final id = item['id'] as String;
-      final label = (item['label'] as String?) ?? id;
-      final countryCode = item['country'] as String?;
-      final countryName = item['country_name'] as String?;
-      final city = (item['city'] as String?) ?? label;
-      return VpnServer(
-        id: 'vox:$id',
-        name: label,
-        protocol: 'VLESS',
-        countryCode: countryCode,
-        countryNameFa: null,
-        countryNameEn: countryName,
-        locationNameFa: null,
-        locationNameEn: city,
-        locationVerified: countryCode != null && countryCode.length == 2,
-      );
-    }).toList(growable: false);
+    return servers;
   }
-
   Future<String> fetchServerConfig(String serverId) async {
+    if (serverId.startsWith('vox-wg:')) {
+      return fetchVoxServerConfig(
+        serverId.substring(7),
+        protocol: 'wireguard',
+      );
+    }
     if (serverId.startsWith('vox:')) {
       return fetchVoxServerConfig(serverId.substring(4));
     }
@@ -190,9 +196,12 @@ class ApiService {
     return decoded['config'] as String;
   }
 
-  Future<String> fetchVoxServerConfig(String locationId) async {
+  Future<String> fetchVoxServerConfig(
+    String locationId, {
+    String protocol = 'vless',
+  }) async {
     final path =
-        '/api/v1/vox/config?location=${Uri.encodeQueryComponent(locationId)}&protocol=vless';
+        '/api/v1/vox/config?location=${Uri.encodeQueryComponent(locationId)}&protocol=' + protocol;
     final response = await _authorizedGet(path);
 
     if (response.statusCode == 403) {
