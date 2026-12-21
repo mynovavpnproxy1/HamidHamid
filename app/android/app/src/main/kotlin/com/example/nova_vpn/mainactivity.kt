@@ -79,21 +79,19 @@ class MainActivity : FlutterActivity() {
         }
         val resolveInfos = pm.queryIntentActivities(intent, PackageManager.GET_META_DATA)
 
-        val apps = mutableListOf>()
-        val seenPackages = mutableSetOf<String>()
+        val apps = ArrayList>()
+        val seenPackages = HashSet<String>()
 
         for (info in resolveInfos) {
             val pkg = info.activityInfo?.packageName ?: continue
             if (!seenPackages.add(pkg)) continue
             val label = info.loadLabel(pm).toString()
-            apps.add(
-                mapOf(
-                    "packageName" to pkg,
-                    "appName" to label
-                )
-            )
+            val entry = HashMap<String, String>()
+            entry["packageName"] = pkg
+            entry["appName"] = label
+            apps.add(entry)
         }
 
-        return apps.sortedBy { it["appName"]?.lowercase() ?: "" }
+        return apps.sortedBy { (it["appName"] ?: "").lowercase() }
     }
 }
