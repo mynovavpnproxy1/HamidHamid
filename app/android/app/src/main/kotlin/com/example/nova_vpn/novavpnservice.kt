@@ -25,7 +25,7 @@ class NovaVpnService : VpnService() {
     }
 
     private fun startVpn() {
-        stopVpn()
+        closeInterface()
 
         val builder = Builder()
             .setSession("NOVA VPN")
@@ -49,13 +49,17 @@ class NovaVpnService : VpnService() {
         vpnInterface = builder.establish()
     }
 
-    private fun stopVpn() {
+    private fun closeInterface() {
         try {
             vpnInterface?.close()
         } catch (_: Exception) {
         } finally {
             vpnInterface = null
         }
+    }
+
+    private fun stopVpn() {
+        closeInterface()
         stopSelf()
     }
 
