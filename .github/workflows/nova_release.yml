@@ -240,6 +240,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: nova-vpn-signed-release-0.1.4-2135
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: app/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
