@@ -1,100 +1,66 @@
 package com.example.nova_vpn
 
+import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
-import android.util.Log
 
 class NovaVpnService : VpnService() {
-
     companion object {
-        private const val TAG = "NovaVpnService"
-        const val ACTION_START = "com.example.nova_vpn.START"
-        const val ACTION_STOP = "com.example.nova_vpn.STOP"
+        const val ACTION_STOP = "com.example.nova_vpn.STOP_VPN"
+        private const val PREFS_NAME = "nova_vpn_prefs"
+        private const val ALLOWED_PACKAGES_KEY = "allowed_vpn_packages"
     }
 
     private var vpnInterface: ParcelFileDescriptor? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_STOP -> {
-                stopVpnTunnel()
-                stopSelf()
-                return START_NOT_STICKY
-            }
-            ACTION_START, null -> {
-                startVpnTunnel()
-                return START_STICKY
-            }
+        if (intent?.action == ACTION_STOP) {
+            stopVpn()
+            return START_NOT_STICKY
         }
-        return START_NOT_STICKY
+
+        startVpn()
+        return START_STICKY
     }
 
-    private fun startVpnTunnel() {
-        stopVpnTunnel()
+    private fun startVpn() {
+        stopVpn()
 
         val builder = Builder()
-            .setSession("NovaVPN")
-            .addAddress("10.66.0.2", 32)
+            .setSession("NOVA VPN")
+            .addAddress("10.0.0.2", 24)
             .addDnsServer("1.1.1.1")
             .addRoute("0.0.0.0", 0)
-            .setMtu(1400)
 
-        val selectedPackages = MainActivity.loadAllowedApps(applicationContext)
-        applyAllowedApps(
-            builder = builder,
-            packageNames = selectedPackages,
-            ownPackageName = applicationContext.packageName
-        )
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val allowedPackages = prefs.getStringSet(ALLOWED_PACKAGES_KEY, emptySet()) ?: emptySet()
 
-        try {
-            vpnInterface = builder.establish()
-            if (vpnInterface == null) {
-                Log.w(TAG, "builder.establish() returned null; VPN permission may be missing.")
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to establish VPN interface", e)
-        }
-    }
-
-    private fun applyAllowedApps(
-        builder: Builder,
-        packageNames: List<String>,
-        ownPackageName: String
-    ) {
-        val cleanPackages = packageNames
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && it != ownPackageName }
-            .distinct()
-
-        if (cleanPackages.isEmpty()) {
-            return
-        }
-
-        for (pkg in cleanPackages) {
-            try {
-                builder.addAllowedApplication(pkg)
-            } catch (e: PackageManager.NameNotFoundException) {
-                Log.w(TAG, "App not installed, skipped: $pkg", e)
-            } catch (e: UnsupportedOperationException) {
-                Log.w(TAG, "addAllowedApplication not supported: $pkg", e)
+        if (allowedPackages.isNotEmpty()) {
+            for (pkg in allowedPackages) {
+                try {
+                    builder.addAllowedApplication(pkg)
+                } catch (_: Exception) {
+                    // برنامه ممکن است حذف شده باشد یا در دسترس نباشد
+                }
             }
         }
+
+        vpnInterface = builder.establish()
     }
 
-    private fun stopVpnTunnel() {
+    private fun stopVpn() {
         try {
             vpnInterface?.close()
-        } catch (e: Exception) {
-            Log.e(TAG, "Error closing VPN interface", e)
+        } catch (_: Exception) {
         } finally {
             vpnInterface = null
         }
+        stopSelf()
     }
 
     override fun onDestroy() {
-        stopVpnTunnel()
+        stopVpn()
         super.onDestroy()
     }
 }
