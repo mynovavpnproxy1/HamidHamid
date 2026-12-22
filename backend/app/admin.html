@@ -167,38 +167,6 @@ async function loadCountries(){try{
     };section.append(addLocation);root.append(section);
   }
 }catch(e){$('countries').textContent=e.message}}
-async function loadVoxCountries(){
-  const root=$('voxCountries');root.textContent='در حال دریافت فهرست از Vox…';
-  try{
-    const result=await api('/api/v1/vox/locations?protocol=vless');
-    if(!Array.isArray(result.locations))throw Error('پاسخ فهرست Vox معتبر نیست.');
-    root.replaceChildren();
-    if(!result.locations.length){root.textContent='Vox در حال حاضر هیچ موقعیتی برنگردانده است.';return}
-    const countries=new Map();
-    for(const item of result.locations){
-      const code=(typeof item.country==='string'?item.country:'').toUpperCase();
-      const countryName=typeof item.country_name==='string'?item.country_name:(code||'کشور نامشخص');
-      const city=typeof item.city==='string'?item.city:'';
-      const label=typeof item.label==='string'?item.label:(typeof item.id==='string'?item.id:'موقعیت بدون شناسه');
-      const key=code||countryName;
-      if(!countries.has(key))countries.set(key,{name:countryName,code,items:[]});
-      countries.get(key).items.push({id:item.id,label,city});
-    }
-    for(const country of [...countries.values()].sort((a,b)=>a.name.localeCompare(b.name))){
-      const box=document.createElement('article');box.className='server';
-      const title=document.createElement('strong');
-      const flag=country.code.length===2?String.fromCodePoint(...[...country.code].map(c=>0x1F1E6+c.charCodeAt(0)-65)):'🌐';
-      title.textContent=flag+' '+country.name+' · '+country.items.length+' موقعیت';
-      box.append(title);
-      for(const item of country.items){
-        const line=document.createElement('div');line.className='meta';line.style.marginTop='8px';
-        line.textContent=(item.city?item.city+' · ':'')+item.label+' · '+(item.id||'شناسه نامشخص')+' · VLESS';
-        box.append(line);
-      }
-      root.append(box);
-    }
-  }catch(e){root.textContent='دریافت فهرست Vox ناموفق بود: '+e.message}
-}
 async function loadDevices(){try{const result=await api('/api/v1/admin/devices');const root=$('devices');root.replaceChildren();if(!result.devices.length){root.textContent='هنوز دستگاهی ثبت نشده است.';return}for(const device of result.devices){const box=document.createElement('article');box.className='server';const title=document.createElement('strong');title.textContent='دستگاه ثبت‌شده · دسترسی خودکار';const details=document.createElement('div');details.className='meta';details.textContent='شناسه: '+device.device_id+' · ثبت: '+device.first_seen_at;const actions=document.createElement('div');actions.className='actions';const remove=document.createElement('button');remove.className='danger';remove.textContent='حذف از فهرست';remove.onclick=async()=>{if(!confirm('این دستگاه از فهرست پنل حذف شود؟\\n'+device.device_id))return;try{await api('/api/v1/admin/devices/'+encodeURIComponent(device.device_id),{method:'DELETE'});await loadDevices()}catch(e){alert(e.message)}};actions.append(remove);box.append(title,details,actions);root.append(box)}}catch(e){$('devices').textContent=e.message}}
 async function loadAds(){try{const a=await api('/api/v1/admin/ads');$('adsEnabled').checked=a.enabled;$('smartlinkId').value=a.smartlink_id||'';$('placementName').value=a.placement_name||'';$('publisherId').value=a.publisher_id||'';$('targetUrl').value=a.target_url||'';$('adsMessage').textContent='تنظیمات فعلی بارگذاری شد.'}catch(e){$('adsMessage').textContent=e.message}}
 $('saveAds').onclick=async()=>{const payload={enabled:$('adsEnabled').checked,smartlink_id:$('smartlinkId').value,placement_name:$('placementName').value,publisher_id:$('publisherId').value,target_url:$('targetUrl').value};$('adsMessage').textContent='در حال ذخیره…';try{await api('/api/v1/admin/ads',{method:'PUT',body:JSON.stringify(payload)});$('adsMessage').textContent='تنظیمات تبلیغات ذخیره شد.'}catch(e){$('adsMessage').textContent=e.message}};
