@@ -371,9 +371,6 @@ def public_ad_settings(row: Mapping[str, Any]) -> dict:
     }
 
 
-class VoxIntegrationInput(BaseModel):
-    enabled: bool
-
 
 @app.get("/api/v1/ads")
 def get_public_ad_settings() -> dict:
