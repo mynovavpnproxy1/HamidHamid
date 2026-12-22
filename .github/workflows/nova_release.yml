@@ -28,7 +28,7 @@ jobs:
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
       ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
       ANDROID_KEYSTORE_PATH: ${{ github.workspace }}/nova-release.jks
-      API_BASE_URL: https://nova-vpn-db.onrender.com
+      API_BASE_URL: https://nova-vpn-clinet-db.onrender.com
 
     steps:
       - name: Check out repository
@@ -198,12 +198,12 @@ jobs:
           version_name = re.search(r"(?m)^version:\s*([^+]+)\+(\d+)\s*$", pubspec)
           if not version_name:
               raise SystemExit("Could not read versionName and versionCode from pubspec.yaml.")
-          if version_name.group(1) != "0.1.4" or int(version_name.group(2)) != 2136:
-              raise SystemExit(f"Expected version 0.1.4+2136, got {version_name.group(1)}+{version_name.group(2)}.")
+          if version_name.group(1) != "0.1.4" or int(version_name.group(2)) != 2137:
+              raise SystemExit(f"Expected version 0.1.4+2137, got {version_name.group(1)}+{version_name.group(2)}.")
           print(f"Release version: {version_name.group(1)}+{version_name.group(2)}")
           PY
           case "$API_BASE_URL" in
-            https://nova-vpn-db.onrender.com) echo "API endpoint validated." ;;
+            https://nova-vpn-clinet-db.onrender.com) echo "API endpoint validated." ;;
             *) echo "::error::Unexpected API_BASE_URL."; exit 1 ;;
           esac
 
@@ -226,8 +226,8 @@ jobs:
           printf '%s\n' "$BADGING" | grep -F "package: name='com.novavpn.app'"
           VERSION_CODE="$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p")"
           VERSION_NAME="$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p")"
-          if [ "$VERSION_CODE" != "2136" ] || [ "$VERSION_NAME" != "0.1.4" ]; then
-            echo "::error::APK version mismatch: expected 0.1.4 (2136), got $VERSION_NAME ($VERSION_CODE)."
+          if [ "$VERSION_CODE" != "2137" ] || [ "$VERSION_NAME" != "0.1.4" ]; then
+            echo "::error::APK version mismatch: expected 0.1.4 (2137), got $VERSION_NAME ($VERSION_CODE)."
             exit 1
           fi
           "$APKSIGNER" verify --verbose "$APK"
@@ -242,7 +242,7 @@ jobs:
       - name: Upload signed release APK
         uses: actions/upload-artifact@v4
         with:
-          name: nova-vpn-signed-release-0.1.4-2136
+          name: nova-vpn-signed-release-0.1.4-2137
           path: app/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
