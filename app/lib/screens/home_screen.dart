@@ -665,6 +665,65 @@ class _HomeScreenState extends State<HomeScreen>
       child: Scaffold(
         backgroundColor:
             _lightTheme ? const Color(0xFFF2F6FC) : const Color(0xFF0B0A10),
+        bottomNavigationBar: _announcements.isEmpty
+            ? null
+            : SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 8),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: _lightTheme
+                          ? const Color(0xFFEAF2FF)
+                          : const Color(0xFF14233A),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: _lightTheme
+                            ? const Color(0xFFC9D9F2)
+                            : const Color(0xFF2D4770),
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.campaign_rounded,
+                                color: Color(0xFF69A0FF), size: 17),
+                            const SizedBox(width: 7),
+                            Text(
+                              _fa ? 'اطلاع‌رسانی NOVA' : 'NOVA Updates',
+                              style: const TextStyle(
+                                color: Color(0xFF69A0FF),
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          _announcements.join('   •   '),
+                          textAlign: _fa ? TextAlign.right : TextAlign.left,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: _lightTheme
+                                ? const Color(0xFF263B59)
+                                : const Color(0xFFE4ECFA),
+                            fontSize: 11,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
@@ -995,64 +1054,7 @@ class _HomeScreenState extends State<HomeScreen>
                     ),
                   ),
                 ],
-                if (_announcements.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 10),
-                    decoration: BoxDecoration(
-                      color: _lightTheme
-                          ? const Color(0xFFEAF2FF)
-                          : const Color(0xFF14233A),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: _lightTheme
-                            ? const Color(0xFFC9D9F2)
-                            : const Color(0xFF2D4770),
-                      ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(Icons.campaign_rounded,
-                                color: Color(0xFF69A0FF), size: 17),
-                            const SizedBox(width: 7),
-                            Text(
-                              _fa ? 'اطلاع‌رسانی NOVA' : 'NOVA Updates',
-                              style: const TextStyle(
-                                color: Color(0xFF69A0FF),
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 5),
-                        for (var index = 0;
-                            index < _announcements.length;
-                            index++) ...[
-                          if (index > 0) const SizedBox(height: 5),
-                          Text(
-                            _announcements[index],
-                            textAlign: _fa ? TextAlign.right : TextAlign.left,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: _lightTheme
-                                  ? const Color(0xFF263B59)
-                                  : const Color(0xFFE4ECFA),
-                              fontSize: 11,
-                              height: 1.35,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
+
               ],
             ),
           ),
