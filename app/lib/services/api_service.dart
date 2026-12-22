@@ -111,6 +111,31 @@ class ApiService {
     return manualServers;
   }
 
+  Future<List<String>> fetchAnnouncements() async {
+    final response = await _client.get(
+      _uri('/api/v1/home-content'),
+      headers: const {'Cache-Control': 'no-store'},
+    ).timeout(const Duration(seconds: 15));
+
+    if (response.statusCode != 200) {
+      throw ApiException('Announcements unavailable.');
+    }
+
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic> ||
+        decoded['announcements'] is! List) {
+      throw const FormatException('Invalid announcements response.');
+    }
+
+    return (decoded['announcements'] as List)
+        .whereType<Map>()
+        .map((item) => item['message'])
+        .whereType<String>()
+        .map((message) => message.trim())
+        .where((message) => message.isNotEmpty)
+        .toList(growable: false);
+  }
+
   Future<String> fetchServerConfig(String serverId) async {
     final path = '/api/v1/servers/${Uri.encodeComponent(serverId)}/config';
     final response = await _authorizedGet(path);
