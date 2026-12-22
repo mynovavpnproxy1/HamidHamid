@@ -121,7 +121,8 @@ class ApiService {
 
   Future<List<VpnServer>> fetchVoxServers() async {
     final servers = <VpnServer>[];
-    for (final protocol in ['vless', 'wireguard']) {
+    // Vox supplies NOVA locations through the WireGuard engine only.
+    for (final protocol in ['wireguard']) {
       final response = await _client.get(
         _uri('/api/v1/vox/locations?protocol=' + protocol),
         headers: const {'Cache-Control': 'no-store'},
