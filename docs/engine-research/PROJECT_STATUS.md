@@ -149,14 +149,6 @@ Upstream AndroidLibXrayLite declares LGPL-3.0 and the referenced Xray-core sourc
 - Workflow commits: `f43291b3305183dc31391020f2a16a275cf32d76` and final correction `a2758b8a6fc9602c2dd4097c1f450a96d33f5eff`.
 - The available workflow-run lookup returns only pull-request-triggered runs, while combined commit status shows no checks. Push-run result is therefore unknown; no APK or test success is claimed.
 
-### Vox partner API integration — 2026-11-25
-- Implemented the first Vox integration in the active app repository `mynovavpnproxy1/HamidHamid`: server-side partner API client, protected fresh VLESS config delivery, public VLESS location metadata, and app-side server-picker/config retrieval.
-- Each NOVA installation/device ID maps to one idempotent Vox trial user. This matches the current device-registration model; it is not yet a full customer-account/multi-device identity system.
-- The Vox partner key is configured only as backend secret `VOX_API_KEY`; no key has been created or stored in GitHub. Hamid must create a key in the Vox dashboard and add it to the backend host's secret environment settings.
-- Only VLESS + Reality is exposed in this phase because the active Android engine is Xray-based. WireGuard and AmneziaWG still require a separate compatible Android engine integration.
-- Automated tests were added for backend Vox request handling and Flutter location/config retrieval. GitHub Actions run for the latest integration commits is pending; no successful CI, APK, live Vox API call, or real traffic test is claimed.
-- The next gate is to add the Vox key to the host secret store, deploy the backend, confirm live locations and the first test account, then verify VLESS + Reality on a physical Android device before extending the protocol set.
-
 ### UI regression repair — 2026-11-25
 - Restored the approved NOVA UI from the isolated `ui/jumpjump-reference` branch into the active app without replacing the current verified VPN service or its HTTPS data-plane gate.
 - Restored the horizontal pill-style connect control, theme-aware NOVA logo assets (light/dark), server-selection/favorites UI, and the dedicated settings screen. Restored storage for theme, favorites, and recent servers.
