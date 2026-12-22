@@ -46,6 +46,8 @@ class _HomeScreenState extends State<HomeScreen>
   bool _selectedFavorite = false;
   int _currentAttempt = 0;
   int _attemptCount = 0;
+  List<String> _announcements = [];
+  Timer? _announcementRefreshTimer;
 
   bool get _fa => _language == 'fa';
   bool get _connected => _connection == _ConnectionUi.connected;
@@ -65,6 +67,11 @@ class _HomeScreenState extends State<HomeScreen>
     });
     _statusSubscription = _vpn.statusChanges.listen(_onEngineStatus);
     _onEngineStatus(_vpn.currentStatus);
+    unawaited(_loadAnnouncements());
+    _announcementRefreshTimer = Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => unawaited(_loadAnnouncements()),
+    );
   }
 
   void _onEngineStatus(V2RayStatus status) {
@@ -188,8 +195,18 @@ class _HomeScreenState extends State<HomeScreen>
     return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
   }
 
+  Future<void> _loadAnnouncements() async {
+    try {
+      final messages = await _api.fetchAnnouncements();
+      if (mounted) setState(() => _announcements = messages);
+    } catch (_) {
+      // Keep the home screen usable if public announcements are unavailable.
+    }
+  }
+
   @override
   void dispose() {
+    _announcementRefreshTimer?.cancel();
     _pulseController.dispose();
     _statusSubscription?.cancel();
     _api.close();
@@ -975,6 +992,64 @@ class _HomeScreenState extends State<HomeScreen>
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                           color: Color(0xFFFFC5D0), fontSize: 11, height: 1.4),
+                    ),
+                  ),
+                ],
+                if (_announcements.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: _lightTheme
+                          ? const Color(0xFFEAF2FF)
+                          : const Color(0xFF14233A),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: _lightTheme
+                            ? const Color(0xFFC9D9F2)
+                            : const Color(0xFF2D4770),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.campaign_rounded,
+                                color: Color(0xFF69A0FF), size: 17),
+                            const SizedBox(width: 7),
+                            Text(
+                              _fa ? 'اطلاع‌رسانی NOVA' : 'NOVA Updates',
+                              style: const TextStyle(
+                                color: Color(0xFF69A0FF),
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 5),
+                        for (var index = 0;
+                            index < _announcements.length;
+                            index++) ...[
+                          if (index > 0) const SizedBox(height: 5),
+                          Text(
+                            _announcements[index],
+                            textAlign: _fa ? TextAlign.right : TextAlign.left,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: _lightTheme
+                                  ? const Color(0xFF263B59)
+                                  : const Color(0xFFE4ECFA),
+                              fontSize: 11,
+                              height: 1.35,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ],
