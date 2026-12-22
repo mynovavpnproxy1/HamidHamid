@@ -195,7 +195,7 @@ jobs:
           match = re.search(r"(?m)^version:\s*[^+]+\+(\d+)\s*$", pubspec)
           if not match:
               raise SystemExit("Could not read Android versionCode from pubspec.yaml.")
-          version_name = re.search(r"(?m)^version:\\s*([^+]+)\\+(\\d+)\\s*$", pubspec)
+          version_name = re.search(r"(?m)^version:\s*([^+]+)\+(\d+)\s*$", pubspec)
           if not version_name:
               raise SystemExit("Could not read versionName and versionCode from pubspec.yaml.")
           if version_name.group(1) != "0.1.4" or int(version_name.group(2)) != 2136:
@@ -224,8 +224,8 @@ jobs:
           test -x "$APKSIGNER"
           BADGING="$("$AAPT" dump badging "$APK")"
           printf '%s\n' "$BADGING" | grep -F "package: name='com.novavpn.app'"
-          VERSION_CODE="$(printf '%s\\n' "$BADGING" | sed -n "s/^package:.*versionCode='\\([^']*\\)'.*/\\1/p")"
-          VERSION_NAME="$(printf '%s\\n' "$BADGING" | sed -n "s/^package:.*versionName='\\([^']*\\)'.*/\\1/p")"
+          VERSION_CODE="$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p")"
+          VERSION_NAME="$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p")"
           if [ "$VERSION_CODE" != "2136" ] || [ "$VERSION_NAME" != "0.1.4" ]; then
             echo "::error::APK version mismatch: expected 0.1.4 (2136), got $VERSION_NAME ($VERSION_CODE)."
             exit 1
