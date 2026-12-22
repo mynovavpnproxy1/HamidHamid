@@ -18,7 +18,7 @@
         android:icon="@mipmap/ic_launcher">
 
         <activity
-            android:name=".MainActivity"
+            android:name="com.example.nova_vpn.MainActivity"
             android:exported="true"
             android:launchMode="singleTop"
             android:taskAffinity=""
@@ -38,7 +38,7 @@
         </activity>
 
         <service
-            android:name=".NovaVpnService"
+            android:name="com.example.nova_vpn.NovaVpnService"
             android:exported="false"
             android:permission="android.permission.BIND_VPN_SERVICE">
             <intent-filter>
