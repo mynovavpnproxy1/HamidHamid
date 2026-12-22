@@ -665,65 +665,6 @@ class _HomeScreenState extends State<HomeScreen>
       child: Scaffold(
         backgroundColor:
             _lightTheme ? const Color(0xFFF2F6FC) : const Color(0xFF0B0A10),
-        bottomNavigationBar: _announcements.isEmpty
-            ? null
-            : SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 8),
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 9),
-                    decoration: BoxDecoration(
-                      color: _lightTheme
-                          ? const Color(0xFFEAF2FF)
-                          : const Color(0xFF14233A),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: _lightTheme
-                            ? const Color(0xFFC9D9F2)
-                            : const Color(0xFF2D4770),
-                      ),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(Icons.campaign_rounded,
-                                color: Color(0xFF69A0FF), size: 17),
-                            const SizedBox(width: 7),
-                            Text(
-                              _fa ? 'اطلاع‌رسانی NOVA' : 'NOVA Updates',
-                              style: const TextStyle(
-                                color: Color(0xFF69A0FF),
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          _announcements.join('   •   '),
-                          textAlign: _fa ? TextAlign.right : TextAlign.left,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: _lightTheme
-                                ? const Color(0xFF263B59)
-                                : const Color(0xFFE4ECFA),
-                            fontSize: 11,
-                            height: 1.35,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
@@ -750,32 +691,24 @@ class _HomeScreenState extends State<HomeScreen>
                       icon: const Icon(Icons.tune_rounded,
                           color: Color(0xFFB9C9E4), size: 25),
                     ),
-                    const Spacer(),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Text('NOVA VPN',
-                            style: TextStyle(
-                                color: _lightTheme
-                                    ? const Color(0xFF20334D)
-                                    : const Color(0xFFF0F4FF),
-                                fontSize: 23,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 1.2)),
-                        const SizedBox(height: 4),
-                        Text(
-                          _fa
-                              ? 'خصوصی  •  سریع  •  امن'
-                              : 'PRIVATE  •  FAST  •  SECURE',
-                          style: const TextStyle(
-                              color: Color(0xFF788CAB),
-                              fontSize: 9,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 1.5),
+                    Expanded(
+                      child: Text(
+                        _fa
+                            ? 'تجربه‌ای بهتر با اینترنت آزاد'
+                            : 'A better experience with free internet',
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: _lightTheme
+                              ? const Color(0xFF20334D)
+                              : const Color(0xFFF0F4FF),
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
                         ),
-                      ],
+                      ),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 8),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(15),
                       child: Image.asset(
@@ -789,6 +722,47 @@ class _HomeScreenState extends State<HomeScreen>
                     ),
                   ],
                 ),
+                if (_announcements.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: _lightTheme
+                          ? const Color(0xFFEAF2FF)
+                          : const Color(0xFF14233A),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: _lightTheme
+                            ? const Color(0xFFC9D9F2)
+                            : const Color(0xFF2D4770),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.campaign_rounded,
+                            color: Color(0xFF69A0FF), size: 17),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _announcements.join('   •   '),
+                            textAlign: _fa ? TextAlign.right : TextAlign.left,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: _lightTheme
+                                  ? const Color(0xFF263B59)
+                                  : const Color(0xFFE4ECFA),
+                              fontSize: 11,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 22),
                 const Text(
                   'NOVA VPN',
