@@ -144,6 +144,26 @@ def test_vox_wireguard_routes_return_wireguard_config(client, monkeypatch):
     assert config.json()["config"].startswith("[Interface]")
 
 
+def test_vox_upstream_failure_logs_status_without_secrets_or_body(monkeypatch, caplog):
+    client = vox_client.VoxClient(api_key="vxk_private_test_key")
+
+    def rejected_request(method, url, *, headers, params=None, json=None, timeout=None):
+        request = httpx.Request(method, url)
+        return httpx.Response(
+            401,
+            json={"detail": "private upstream response body"},
+            request=request,
+        )
+
+    monkeypatch.setattr(vox_client.httpx, "request", rejected_request)
+    with pytest.raises(vox_client.HTTPException) as error:
+        client.locations()
+    assert error.value.status_code == 502
+    assert "HTTP 401" in caplog.text
+    assert "vxk_private_test_key" not in caplog.text
+    assert "private upstream response body" not in caplog.text
+
+
 def test_vox_protocol_route_rejects_unsupported_amneziawg(client):
     token = _registered_client_token(client, "e" * 64)
     response = client.get(
