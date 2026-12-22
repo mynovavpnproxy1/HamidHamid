@@ -75,6 +75,30 @@ void main() {
       api.close();
     });
 
+    test('fetches enabled public announcements', () async {
+      final client = MockClient((request) async {
+        expect(request.url.path, '/api/v1/home-content');
+        expect(request.headers['cache-control'], 'no-store');
+        return http.Response(
+          jsonEncode({
+            'announcements': [
+              {'id': 'notice-1', 'message': '  NOVA maintenance tonight  '},
+              {'id': 'notice-2', 'message': 'New servers available'},
+            ],
+          }),
+          200,
+        );
+      });
+
+      final api = ApiService(client: client, baseUrl: 'https://vpn.example');
+
+      expect(
+        await api.fetchAnnouncements(),
+        ['NOVA maintenance tonight', 'New servers available'],
+      );
+      api.close();
+    });
+
     test('registers the device before requesting its VPN profile', () async {
       final storage = _MemorySecureStorage();
       var registered = false;
