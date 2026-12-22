@@ -162,7 +162,7 @@ class VpnService {
   }
 
   bool _isWireGuardProfile(String profile) =>
-      profile.split(RegExp(r'\r?\n')).any((line) => line.trim() == '[Interface]');
+      profile.split(RegExp(r'\r\n|\n|\r')).any((line) => line.trim().toLowerCase() == '[interface]');
 
   Future<void> _connectWireGuard(
     String profile, {
