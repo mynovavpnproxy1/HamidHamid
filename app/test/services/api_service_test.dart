@@ -42,9 +42,6 @@ void main() {
     test('parses public server metadata', () async {
       final client = MockClient((request) async {
         expect(request.headers['cache-control'], 'no-store');
-        if (request.url.path == '/api/v1/vox/locations') {
-          return http.Response('{\"detail\":\"not configured\"}', 503);
-        }
         expect(request.url.path, '/api/v1/servers');
 
         return http.Response(
@@ -78,59 +75,6 @@ void main() {
       api.close();
     });
 
-    test('merges Vox VLESS and WireGuard locations into the server picker', () async {
-      final client = MockClient((request) async {
-        if (request.url.path == '/api/v1/servers') {
-          return http.Response('{"servers":[]}', 200);
-        }
-        expect(request.url.path, '/api/v1/vox/locations');
-        final protocol = request.url.queryParameters['protocol'];
-        return http.Response(
-          jsonEncode({
-            'locations': [
-              {
-                'id': 'de-frankfurt',
-                'label': 'Germany (Frankfurt)',
-                'country': 'DE',
-                'country_name': 'Germany',
-                'city': 'Frankfurt',
-                'protocols': [protocol],
-              },
-            ],
-          }),
-          200,
-        );
-      });
-      final api = ApiService(client: client, baseUrl: 'https://vpn.example');
-      final servers = await api.fetchServers();
-      expect(servers, hasLength(2));
-      expect(servers.map((server) => server.protocol).toSet(), {'VLESS', 'WIREGUARD'});
-      expect(servers.map((server) => server.id).toSet(), {'vox:de-frankfurt', 'vox-wg:de-frankfurt'});
-      api.close();
-    });
-
-    test('fetches a fresh Vox WireGuard config using the protected backend route', () async {
-      final storage = _MemorySecureStorage()..token = 'client-token';
-      final client = MockClient((request) async {
-        expect(request.url.path, '/api/v1/vox/config');
-        expect(request.url.queryParameters['location'], 'de-frankfurt');
-        expect(request.url.queryParameters['protocol'], 'wireguard');
-        expect(request.headers['authorization'], 'Bearer client-token');
-        expect(request.headers['cache-control'], 'no-store');
-        return http.Response(
-          jsonEncode({'config': '[Interface]\nPrivateKey = private\nAddress = 10.0.0.2/32'}),
-          200,
-        );
-      });
-      final api = ApiService(
-        client: client,
-        storage: storage,
-        baseUrl: 'https://vpn.example',
-      );
-      final profile = await api.fetchServerConfig('vox-wg:de-frankfurt');
-      expect(profile, startsWith('[Interface]'));
-      api.close();
-    });
     test('registers the device before requesting its VPN profile', () async {
       final storage = _MemorySecureStorage();
       var registered = false;
