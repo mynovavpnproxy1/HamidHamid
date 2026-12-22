@@ -162,13 +162,17 @@ class VpnService {
   }
 
   bool _isWireGuardProfile(String profile) =>
-      RegExp(r'^\[Interface\]\s*$', multiLine: true).hasMatch(profile);
+      profile.split(RegExp(r'\r?\n')).any((line) => line.trim() == '[Interface]');
 
   Future<void> _connectWireGuard(
     String profile, {
     required Duration timeout,
   }) async {
-    // اگر قبلاً Xray فعال بوده، ابتدا همان موتور را متوقف می‌کنیم.
+    // وضعیت واقعی تونل را هم بررسی می‌کنیم؛ مقدار حافظه‌ای ممکن است
+    // پس از بازیابی نشست با وضعیت سرویس اندروید یکسان نباشد.
+    await _stopWireGuardIfRunning();
+
+    // پیش از شروع WireGuard، موتور Xray را متوقف می‌کنیم.
     await initialize();
     await _engine.stopV2Ray();
 
@@ -201,17 +205,27 @@ class VpnService {
     }
   }
 
+  Future<void> _stopWireGuardIfRunning() async {
+    final state = await _wireGuard.state();
+    if (state == WireGuardState.up) {
+      await _wireGuard.stop();
+      await _waitForWireGuardDown();
+    }
+    if (_wireGuardActive || state == WireGuardState.up) {
+      _wireGuardActive = false;
+      _publishWireGuardStatus('DISCONNECTED');
+    }
+  }
+
   Future<void> _connectXray(
     String profile, {
     required String remark,
     required Duration timeout,
   }) async {
     // WireGuard و Xray نباید هم‌زمان VPN سیستم را در اختیار بگیرند.
-    if (_wireGuardActive) {
-      await _wireGuard.stop();
-      _wireGuardActive = false;
-      _publishWireGuardStatus('DISCONNECTED');
-    }
+    // وضعیت واقعی موتور را می‌خوانیم تا پس از بازیابی اپ نیز تونل قبلی
+    // قبل از راه‌اندازی Xray متوقف شود.
+    await _stopWireGuardIfRunning();
 
     await initialize();
 
