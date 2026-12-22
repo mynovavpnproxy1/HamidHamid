@@ -80,7 +80,12 @@ class _ServerListScreenState extends State<ServerListScreen> {
                 );
               }
 
-              final groups = _group(snapshot.data ?? const <VpnServer>[]);
+              final allServers = snapshot.data ?? const <VpnServer>[];
+              final groups = _group(allServers);
+              final unknownServers = allServers.where((server) {
+                final code = server.countryCode;
+                return !server.locationVerified || code == null || code.length != 2;
+              }).toList();
               final countries = groups.keys.toList()
                 ..sort((a, b) => _countryName(groups[a]!.first)
                     .compareTo(_countryName(groups[b]!.first)));
@@ -102,7 +107,7 @@ class _ServerListScreenState extends State<ServerListScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  if (countries.isEmpty)
+                  if (countries.isEmpty && unknownServers.isEmpty)
                     Padding(
                       padding: const EdgeInsets.all(24),
                       child: Text(
@@ -110,6 +115,39 @@ class _ServerListScreenState extends State<ServerListScreen> {
                             ? 'هنوز موقعیت فعالی ثبت نشده است.'
                             : 'No active locations are available yet.',
                         textAlign: TextAlign.center,
+                      ),
+                    ),
+                  if (unknownServers.isNotEmpty)
+                    Card(
+                      color: const Color(0xFF101A2B),
+                      margin: const EdgeInsets.only(bottom: 10),
+                      child: Column(
+                        children: [
+                          ListTile(
+                            leading: const Icon(Icons.public_off,
+                                color: Color(0xFFF59E0B), size: 27),
+                            title: Text(_fa ? 'موقعیت نامشخص' : 'Unknown location'),
+                            subtitle: Text(_fa
+                                ? '${unknownServers.length} سرور فعال'
+                                : '${unknownServers.length} active servers'),
+                          ),
+                          ...unknownServers.map((server) => Padding(
+                                padding: const EdgeInsetsDirectional.only(
+                                    start: 18, end: 10, bottom: 8),
+                                child: Card(
+                                  color: const Color(0xFF17263A),
+                                  child: ListTile(
+                                    leading: const Icon(Icons.vpn_lock,
+                                        color: Color(0xFF60A5FA)),
+                                    title: Text(server.name),
+                                    subtitle: Text(server.protocol),
+                                    trailing: const Icon(Icons.chevron_right),
+                                    onTap: () => Navigator.of(context)
+                                        .pop<VpnServer>(server),
+                                  ),
+                                ),
+                              )),
+                        ],
                       ),
                     ),
                   for (final code in countries)
