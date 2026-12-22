@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import re
 import time
@@ -11,6 +12,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 VOX_BASE_URL = "https://api.vox-vpn.com/partner/v1"
 VOX_TIMEOUT_SECONDS = 15.0
+logger = logging.getLogger(__name__)
+
 LOCATION_PATTERN = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 
 
@@ -61,10 +64,20 @@ class VoxClient:
                     json=json_body,
                 )
         except httpx.TimeoutException as exc:
+            logger.warning("Vox upstream request timed out (%s)", method)
             raise HTTPException(status_code=504, detail="Vox API timed out") from exc
         except httpx.HTTPError as exc:
+            logger.warning("Vox upstream transport failure (%s): %s", method, type(exc).__name__)
             raise HTTPException(status_code=502, detail="Vox API is temporarily unreachable") from exc
 
+        if response.status_code >= 400:
+            # Log only the upstream status and method. Never log URLs, headers,
+            # response bodies, device identifiers, or returned VPN credentials.
+            logger.warning(
+                "Vox upstream rejected %s request with HTTP %s",
+                method,
+                response.status_code,
+            )
         if response.status_code == 429:
             raise HTTPException(status_code=503, detail="Vox API rate limit reached; retry shortly")
         if response.status_code >= 500:
