@@ -356,12 +356,11 @@ def subscription_profiles(raw: str) -> tuple[list[tuple[str, str]], int]:
         config = line.strip().lstrip("\\ufeff")
         if not config or config.startswith(("#", ";")):
             continue
-        scheme, separator, _ = config.partition("://")
-        protocol = schemes.get(scheme.lower()) if separator else None
-        if not protocol or len(config) > 200_000:
-            invalid += 1
-            continue
-        profiles.append((protocol, config))
+        Consider implementing these tests if applicable:
+1. Verify the enabled toggle and unverified location metadata.
+2. Reject redirects, private host resolution, oversized responses, and more than 500 profiles.
+3. Handle malformed Base64 input without returning an unexpected server error.
+4. Decode Base64 subscriptions containing whitespace or line wrapping.
     return profiles, invalid
 
 
